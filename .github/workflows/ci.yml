@@ -23,3 +23,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/launch-readiness.spec.ts --project=chromium
+        env:
+          PLAYWRIGHT_PRODUCTION: "1"
