@@ -4,8 +4,9 @@ import { useState, useRef, useCallback } from "react";
 import { SkillCloud } from "@/components/web/SkillCloud";
 import { ConnectionOverlay } from "@/components/web/ConnectionOverlay";
 import { ProjectsSection } from "@/components/web/ProjectsSection";
+import type { Project } from "@/lib/types";
 
-export function SkillsProjectsConnected() {
+export function SkillsProjectsConnected({ projects }: { projects: Project[] }) {
   const [activeSkill, setActiveSkill] = useState<string | null>(null);
   const [skillElement, setSkillElement] = useState<HTMLElement | null>(null);
   const projectRefsMap = useRef<Map<string, HTMLElement>>(new Map());
@@ -59,6 +60,7 @@ export function SkillsProjectsConnected() {
       <SkillCloud activeSkill={activeSkill} onSkillClick={handleSkillClick} />
 
       <ConnectionOverlay
+        projects={projects}
         activeSkill={activeSkill}
         skillElement={skillElement}
         projectRefsMap={projectRefsMap}
@@ -66,6 +68,7 @@ export function SkillsProjectsConnected() {
       />
 
       <ProjectsSection
+        projects={projects}
         activeSkill={activeSkill}
         projectRefs={handleProjectRef}
       />

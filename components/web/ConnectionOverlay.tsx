@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { projectsData } from "@/lib/data/projects";
+import type { Project } from "@/lib/types";
 
 type ConnectionLine = {
   id: string;
@@ -10,6 +10,7 @@ type ConnectionLine = {
 };
 
 type ConnectionOverlayProps = {
+  projects: Project[];
   activeSkill: string | null;
   skillElement: HTMLElement | null;
   projectRefsMap: React.RefObject<Map<string, HTMLElement>>;
@@ -17,6 +18,7 @@ type ConnectionOverlayProps = {
 };
 
 export function ConnectionOverlay({
+  projects,
   activeSkill,
   skillElement,
   projectRefsMap,
@@ -39,7 +41,7 @@ export function ConnectionOverlay({
     const showcaseActive = [...projectRefs.values()].some(
       (element) => element.dataset.showcaseActive === "true"
     );
-    const matchingProjects = projectsData.filter(
+    const matchingProjects = projects.filter(
       (p) =>
         p.techStack.includes(activeSkill) &&
         (!showcaseActive || projectRefs.get(p.id)?.dataset.showcaseActive === "true")
@@ -71,7 +73,7 @@ export function ConnectionOverlay({
       height: containerRect.height,
     });
     setLines(newLines);
-  }, [activeSkill, skillElement, projectRefsMap, containerRef]);
+  }, [activeSkill, skillElement, projectRefsMap, containerRef, projects]);
 
   useEffect(() => {
     calculateLines();

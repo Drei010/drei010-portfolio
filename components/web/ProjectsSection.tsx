@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { projectsData } from "@/lib/data/projects";
 import { ProjectCard } from "@/components/web/ProjectCard";
 import { ProjectModal } from "@/components/web/ProjectModal";
 import { ProjectShowcase } from "@/components/web/ProjectShowcase";
@@ -9,11 +8,13 @@ import { AnimatedHeading } from "@/components/web/AnimatedHeading";
 import { Project } from "@/lib/types";
 
 type ProjectsSectionProps = {
+  projects: Project[];
   activeSkill?: string | null;
   projectRefs?: (id: string, el: HTMLElement | null) => void;
 };
 
 export function ProjectsSection({
+  projects,
   activeSkill,
   projectRefs,
 }: ProjectsSectionProps) {
@@ -27,15 +28,16 @@ export function ProjectsSection({
             Selected projects
           </AnimatedHeading>
           <span className="hidden text-sm text-muted sm:block">
-            {projectsData.length} builds
+            {projects.length} {projects.length === 1 ? "build" : "builds"}
           </span>
         </div>
         <ProjectShowcase
+          projects={projects}
           onSelect={setSelectedProject}
           projectRefs={projectRefs}
         />
         <div className="project-cards-fallback grid gap-8 lg:grid-cols-2">
-          {projectsData.map((project, index) => (
+          {projects.map((project, index) => (
             <ProjectCard
               key={project.id}
               project={project}

@@ -1,0 +1,73 @@
+import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { projectsData } from "../../lib/data/projects";
+
+test("replaces built-in projects only when a complete S3 project is available", async ({ page, request }, testInfo) => {
+  test.setTimeout(90_000);
+  const project = {
+    title: "BiteScout Preview",
+    description: "Find restaurants near you.",
+    thumbnail: "cover.jpg",
+    techStack: ["TypeScript", "React"],
+    repoUrl: "https://github.com/example/bitescout",
+    liveUrl: "https://example.org/restaurants",
+  };
+  const cover = readFileSync("public/projects/bitescout.jpg");
+  const files = new Map<string, string | Buffer>([
+    ["bad/project.json", "invalid JSON"],
+    ["unsafe/project.json", JSON.stringify({ ...project, repoUrl: "javascript:alert(1)" })],
+    ["unsafe/cover.jpg", cover],
+    ["01-preview/project.json", JSON.stringify(project)],
+  ]);
+  const s3 = createServer((req, res) => {
+    const url = new URL(req.url!, "http://127.0.0.1");
+    if (url.searchParams.get("prefix") === "selected-projects/") {
+      const items = Array.from(files, ([key, body]) =>
+        `<Contents><Key>selected-projects/${key}</Key><Size>${body.length}</Size><ETag>"aabbcc"</ETag></Contents>`
+      );
+      res.setHeader("Content-Type", "application/xml");
+      return res.end(`<ListBucketResult>${items.join("")}</ListBucketResult>`);
+    }
+    const key = url.pathname.split("/selected-projects/")[1];
+    const body = files.get(key);
+    if (!body || (Buffer.isBuffer(body) && req.headers["if-match"] !== '"aabbcc"')) {
+      return res.writeHead(404).end();
+    }
+    res.end(body);
+  });
+  s3.listen(3101, "127.0.0.1");
+  await once(s3, "listening");
+  try {
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.goto("/");
+    const section = page.locator("#projects");
+    const cards = section.locator(".project-cards-fallback article");
+    await expect(cards).toHaveCount(projectsData.length);
+    await section.evaluate((el) => el.scrollIntoView());
+    await expect(cards.first()).toHaveCSS("opacity", "1");
+    await page.screenshot({ path: testInfo.outputPath("incomplete-upload.png") });
+
+    files.set("01-preview/cover.jpg", cover);
+    await page.reload();
+    await expect(cards).toHaveCount(1);
+    await expect(section.getByText("1 build", { exact: true })).toBeVisible();
+    await expect(section.locator(".project-showcase-panel h3")).toHaveText(project.title);
+    await expect(cards.getByRole("heading")).toHaveText(project.title);
+    await expect(cards).toContainText(project.description);
+    await cards.scrollIntoViewIfNeeded();
+    await expect.poll(() => cards.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+    await cards.getByRole("button").click();
+    const dialog = page.getByRole("dialog", { name: project.title });
+    for (const tech of project.techStack) await expect(dialog.getByText(tech)).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Live Demo" })).toHaveAttribute("href", project.liveUrl);
+    await expect(dialog.getByRole("link", { name: "Source Code" })).toHaveAttribute("href", project.repoUrl);
+    await expect(dialog).toHaveCSS("opacity", "1");
+    await page.screenshot({ path: testInfo.outputPath("s3-project.png") });
+    expect((await request.get("/api/projects/01-preview/deadbeef")).status()).toBe(404);
+  } finally {
+    s3.close();
+    s3.closeAllConnections();
+  }
+});

@@ -10,7 +10,7 @@ A tri-view developer portfolio built with Next.js, TypeScript, and Tailwind CSS:
 
 Game mode is a five-chapter journey through About, Services, Skills, Projects,
 and Contact. Drive with the on-screen pedals or arrow/A/D keys. Discoveries stay
-in Collection; project and contact cards use the same links as the web portfolio.
+in Collection. The game and CLI use the built-in projects.
 Use **Right car** to recover without losing discoveries. Runs reset on exit or replay.
 
 The game loads only on entry, supports portrait and landscape, and stops drawing
@@ -43,6 +43,51 @@ GOOGLE_API_KEY=your-key-here
 ```
 
 Get a free key from [Google AI Studio](https://aistudio.google.com/app/apikey). Never commit `.env` — it's gitignored and read only on the server, never exposed to the browser.
+
+## Publishing selected projects
+
+Upload one folder per project inside
+[drei-portfolio/selected-projects/](https://ap-southeast-2.console.aws.amazon.com/s3/buckets/drei-portfolio?region=ap-southeast-2&prefix=selected-projects%2F&tab=objects).
+Use a unique folder name with letters, digits, hyphens or underscores. Folders
+sort by name, so `06-trail-atlas` appears after `05-lucky-idea`.
+
+1. Put a PNG, JPEG, WebP or AVIF thumbnail in the folder. A 16:10 image fits the laptop screen.
+2. Save a `project.json` beside the image. Match the filename exactly and include at least one HTTP or HTTPS link. Omit whichever link is unavailable.
+
+```json
+{
+  "title": "Trail Atlas",
+  "description": "Plan and share mountain walks.",
+  "thumbnail": "cover.webp",
+  "techStack": ["Next.js", "TypeScript"],
+  "repoUrl": "https://github.com/example/trail-atlas",
+  "liveUrl": "https://example.org/trails"
+}
+```
+
+3. In S3, open `selected-projects/`, choose **Upload → Add folder**, select
+   `06-trail-atlas` and upload. To edit, replace files in that folder. To
+   unpublish a project, remove its `project.json`.
+
+The web section shows only valid S3 projects when any are available. Missing
+images, invalid JSON and invalid links are skipped. If none qualify or S3 is
+unavailable, the built-in projects appear. The production page refreshes in
+the background on the first visit after 60 seconds. Reload after that refresh
+to see changes. Uploading a project requires no code change or redeploy.
+
+### Server setup
+
+Keep the bucket private. Set `PROJECTS_S3_BUCKET=drei-portfolio` and
+`AWS_REGION=ap-southeast-2` in `.env.local` and separately in the hosting
+environment. The server uses the [AWS SDK credential chain](https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/setting-credentials-node.html).
+Grant [ListBucket limited by prefix](https://docs.aws.amazon.com/AmazonS3/latest/userguide/amazon-s3-policy-keys.html)
+on `arn:aws:s3:::drei-portfolio` with `s3:prefix` equal to `selected-projects/`
+and [GetObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)
+on `arn:aws:s3:::drei-portfolio/selected-projects/*`. The app needs no write access.
+Only upload content intended for display on the public portfolio.
+
+Run `npm run test:s3` with the development server stopped to test the upload
+workflow against a local S3 fixture using Chromium, WebKit and Firefox.
 
 ## Quality Checks
 

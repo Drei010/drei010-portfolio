@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
-import { projectsData } from "@/lib/data/projects";
 import { Project } from "@/lib/types";
 import { useWebScroll } from "@/lib/web-scroll-context";
 
@@ -43,6 +42,7 @@ const KEY_HARD_THRESHOLD = 32;
 const KEY_FEATHER_THRESHOLD = 48;
 
 type ProjectShowcaseProps = {
+  projects: Project[];
   onSelect: (project: Project) => void;
   projectRefs?: (id: string, el: HTMLElement | null) => void;
 };
@@ -66,6 +66,7 @@ type CachedFrame = {
 };
 
 export function ProjectShowcase({
+  projects,
   onSelect,
   projectRefs,
 }: ProjectShowcaseProps) {
@@ -102,7 +103,7 @@ export function ProjectShowcase({
     const splits: SplitText[] = [];
     // autoSplit rebuilds the description lines on resize, so the scroll timeline drives a progress
     // value and each fresh split replays its own line animation from that point.
-    const lineReveals = projectsData.map(() => ({ progress: 0, animation: undefined as gsap.core.Tween | undefined }));
+    const lineReveals = projects.map(() => ({ progress: 0, animation: undefined as gsap.core.Tween | undefined }));
     const frameCache: { orbit: (CachedFrame | null)[]; transition: (CachedFrame | null)[] } = {
       orbit: [],
       transition: [],
@@ -425,7 +426,7 @@ export function ProjectShowcase({
       try {
         const { signal } = preparation;
         const loadedImagesPromise = Promise.all(
-          projectsData.map((project) => loadImage(project.thumbnail))
+          projects.map((project) => loadImage(project.thumbnail))
         );
         loadedImagesPromise.catch(() => {});
         await Promise.all([waitForMetadata(swivelVideo, signal), waitForMetadata(transitionVideo, signal)]);
@@ -500,7 +501,7 @@ export function ProjectShowcase({
           frame: FRAMES - 1,
           duration: 1,
         });
-        projectsData.forEach((project, index) => {
+        projects.forEach((project, index) => {
           const panel = panelRefs.current[index];
           const title = panel?.querySelector(".project-showcase-title");
           const reveal = lineReveals[index];
@@ -597,7 +598,7 @@ export function ProjectShowcase({
       timeline?.kill();
       context.revert();
     };
-  }, [scrollContainerRef]);
+  }, [scrollContainerRef, projects]);
 
   return (
     <div ref={rootRef} className="project-showcase" data-testid="project-showcase" data-cache-ready="false">
@@ -609,7 +610,7 @@ export function ProjectShowcase({
               Scroll to explore
             </div>
             <div className="project-showcase-panels">
-              {projectsData.map((project, index) => (
+              {projects.map((project, index) => (
                 <article
                   key={project.id}
                   ref={(element) => {
@@ -624,7 +625,9 @@ export function ProjectShowcase({
                   aria-hidden={index !== 0}
                   inert={index !== 0}
                 >
-                  <p className="mb-3 text-sm font-medium text-primary">0{index + 1} / 0{projectsData.length}</p>
+                  <p className="mb-3 text-sm font-medium text-primary">
+                    {String(index + 1).padStart(2, "0")} / {String(projects.length).padStart(2, "0")}
+                  </p>
                   <h3 className="project-showcase-title mb-4 text-4xl font-semibold tracking-[-0.05em] sm:text-5xl">
                     {project.title}
                   </h3>
