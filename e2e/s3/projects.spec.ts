@@ -22,6 +22,15 @@ test("replaces built-in projects only when a complete S3 project is available", 
     ["01-preview/project.json", JSON.stringify(project)],
   ]);
   const s3 = createServer((req, res) => {
+    if (req.method === "POST") {
+      res.setHeader("Content-Type", "application/xml");
+      return res.end(`<AssumeRoleWithWebIdentityResponse><AssumeRoleWithWebIdentityResult>
+        <Credentials><AccessKeyId>test</AccessKeyId><SecretAccessKey>test</SecretAccessKey>
+        <SessionToken>test-session</SessionToken>
+        <Expiration>${new Date(Date.now() + 3600000).toISOString()}</Expiration></Credentials>
+      </AssumeRoleWithWebIdentityResult></AssumeRoleWithWebIdentityResponse>`);
+    }
+    if (req.headers["x-amz-security-token"] !== "test-session") return res.writeHead(403).end();
     const url = new URL(req.url!, "http://127.0.0.1");
     if (url.searchParams.get("prefix") === "selected-projects/") {
       const items = Array.from(files, ([key, body]) =>
