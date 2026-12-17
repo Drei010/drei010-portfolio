@@ -28,29 +28,34 @@ async function readManifest(id: string) {
   return manifest.parse(JSON.parse(await Body!.transformToString()));
 }
 
+async function listProjectFiles() {
+  const thumbnails = new Map<string, string>();
+  const ids: string[] = [];
+  const pages = paginateListObjectsV2(
+    { client: s3 }, { Bucket: bucket, Prefix: prefix }, { abortSignal: AbortSignal.timeout(5000) }
+  );
+  for await (const page of pages) {
+    for (const { Key, ETag, Size } of page.Contents ?? []) {
+      if (!Key || !Size) continue;
+      const [id, file, extra] = Key.slice(prefix.length).split("/");
+      if (!slug.test(id) || extra !== undefined) continue;
+      if (file === "project.json") ids.push(id);
+      else if (ETag) thumbnails.set(Key, ETag.replaceAll('"', ""));
+    }
+  }
+  ids.sort((a, b) => a.localeCompare(b, "en"));
+  return { ids, thumbnails };
+}
+
 export async function getSelectedProjects(): Promise<Project[]> {
   if (!bucket) return projectsData;
 
   try {
-    const objects = new Map<string, string>();
-    const ids: string[] = [];
-    const pages = paginateListObjectsV2(
-      { client: s3 }, { Bucket: bucket, Prefix: prefix }, { abortSignal: AbortSignal.timeout(5000) }
-    );
-    for await (const page of pages) {
-      for (const { Key, ETag, Size } of page.Contents ?? []) {
-        if (!Key || !Size) continue;
-        const [id, file, extra] = Key.slice(prefix.length).split("/");
-        if (!slug.test(id) || extra !== undefined) continue;
-        if (file === "project.json") ids.push(id);
-        if (ETag) objects.set(Key, ETag.replaceAll('"', ""));
-      }
-    }
-
-    const results = await Promise.all(ids.sort().map(async (id) => {
+    const { ids, thumbnails } = await listProjectFiles();
+    const results = await Promise.all(ids.map(async (id) => {
       try {
         const project = await readManifest(id);
-        const version = objects.get(`${prefix}${id}/${project.thumbnail}`);
+        const version = thumbnails.get(`${prefix}${id}/${project.thumbnail}`);
         if (!version) throw new Error("Missing thumbnail");
         return { ...project, id, thumbnail: `/api/projects/${id}/${version}` };
       } catch (error) {

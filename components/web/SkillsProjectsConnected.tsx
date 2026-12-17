@@ -6,7 +6,7 @@ import { ConnectionOverlay } from "@/components/web/ConnectionOverlay";
 import { ProjectsSection } from "@/components/web/ProjectsSection";
 import type { Project } from "@/lib/types";
 
-export function SkillsProjectsConnected({ projects }: { projects: Project[] }) {
+export function SkillsProjectsConnected({ projects }: Readonly<{ projects: Project[] }>) {
   const [activeSkill, setActiveSkill] = useState<string | null>(null);
   const [skillElement, setSkillElement] = useState<HTMLElement | null>(null);
   const projectRefsMap = useRef<Map<string, HTMLElement>>(new Map());

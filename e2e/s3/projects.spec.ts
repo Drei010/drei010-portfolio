@@ -66,6 +66,11 @@ test("replaces built-in projects only when a complete S3 project is available", 
     await expect(dialog).toHaveCSS("opacity", "1");
     await page.screenshot({ path: testInfo.outputPath("s3-project.png") });
     expect((await request.get("/api/projects/01-preview/deadbeef")).status()).toBe(404);
+
+    files.set("00-first/project.json", JSON.stringify({ ...project, title: "First project" }));
+    files.set("00-first/cover.jpg", cover);
+    await page.reload();
+    await expect(cards.getByRole("heading")).toHaveText(["First project", project.title]);
   } finally {
     s3.close();
     s3.closeAllConnections();

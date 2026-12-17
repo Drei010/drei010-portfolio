@@ -13,7 +13,7 @@ import dynamic from "next/dynamic";
 
 const GameCanvas = dynamic(() => import("@/components/game/GameCanvas").then(module => module.GameCanvas), {
   ssr: false,
-  loading: () => <div className="game-loading" role="status">Preparing your journey…</div>,
+  loading: () => <output className="game-loading">Preparing your journey…</output>,
 });
 
 const viewTransition = {
@@ -28,7 +28,7 @@ const gameTransition = {
   exit: { opacity: 0, y: -20 },
 };
 
-export function Home({ children }: { children: React.ReactNode }) {
+export function Home({ children }: Readonly<{ children: React.ReactNode }>) {
   const { view } = useView();
   const shouldReduceMotion = useReducedMotion();
   const { scrollContainerRef } = useWebScroll();
