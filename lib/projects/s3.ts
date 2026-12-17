@@ -1,17 +1,12 @@
 import "server-only";
 import { GetObjectCommand, paginateListObjectsV2, S3Client } from "@aws-sdk/client-s3";
-import { awsCredentialsProvider } from "@vercel/oidc-aws-credentials-provider";
 import { z } from "zod";
 import { projectsData } from "@/lib/data/projects";
 import type { Project } from "@/lib/types";
 
 const bucket = process.env.PROJECTS_S3_BUCKET;
 const prefix = "selected-projects/";
-const roleArn = process.env.PROJECTS_S3_ROLE_ARN;
-const s3 = new S3Client({
-  maxAttempts: 2,
-  credentials: roleArn ? awsCredentialsProvider({ roleArn }) : undefined,
-});
+const s3 = new S3Client({ maxAttempts: 2 });
 const slug = /^[a-zA-Z0-9_-]+$/;
 const text = z.string().trim().min(1);
 const link = z.url({ protocol: /^https?$/, normalize: true });

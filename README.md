@@ -79,13 +79,12 @@ to see changes. Uploading a project requires no code change or redeploy.
 
 Keep the bucket private. Set `PROJECTS_S3_BUCKET=drei-portfolio` and
 `AWS_REGION=ap-southeast-2` in `.env.local` and separately in the hosting
-environment. Local development uses the [AWS SDK credential chain](https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/setting-credentials-node.html).
+environment. The server uses the [AWS SDK credential chain](https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/setting-credentials-node.html).
 
-For Vercel production, set `PROJECTS_S3_ROLE_ARN` to the read-only IAM role.
-Use [Vercel OIDC](https://vercel.com/docs/oidc/aws) with the team issuer and
-restrict the trust policy to the exact team audience and the project's
-production subject. Leave this variable unset locally and in previews.
-Keep local AWS access keys off Vercel.
+On Vercel, scope the bucket and region to Production. Store `AWS_ACCESS_KEY_ID`
+and `AWS_SECRET_ACCESS_KEY` as [sensitive Production variables](https://vercel.com/docs/environment-variables/reserved-environment-variables#use-aws-credentials-with-the-aws-sdk).
+Leave `AWS_SESSION_TOKEN` unset for an IAM user's access key. Previews without
+the S3 configuration show the built-in projects.
 
 Grant [ListBucket limited by prefix](https://docs.aws.amazon.com/AmazonS3/latest/userguide/amazon-s3-policy-keys.html)
 on `arn:aws:s3:::drei-portfolio` with `s3:prefix` equal to `selected-projects/`
