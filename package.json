@@ -13,10 +13,12 @@
     "test:chat": "vitest run",
     "test": "npm run test:repo && npm run test:physics && npm run test:chat",
     "test:e2e": "playwright test",
+    "test:s3": "playwright test --config e2e/s3/playwright.config.ts",
     "check:links": "node scripts/check-links.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1191.0",
     "@langchain/core": "1.2.3",
     "@langchain/google": "0.2.1",
     "@vercel/analytics": "^2.0.1",
@@ -26,7 +28,8 @@
     "motion": "^12.42.2",
     "next": "^16.4.2",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",
