@@ -1,310 +1,399 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test.describe.configure({ mode: "serial" });
+const modelPath = "**/models/macbook-air-m4.glb";
 
-test.describe("project laptop showcase", () => {
-  test("closes and reopens for every project change in both scroll directions", async ({ page }) => {
-    test.setTimeout(120_000);
-    test.skip((await page.evaluate(() => window.innerWidth)) < 1024, "desktop showcase only");
-    await page.goto("/");
-    const showcase = page.getByTestId("project-showcase");
-    await expect(showcase).toHaveAttribute("data-cache-ready", "true", { timeout: 120_000 });
-    const scroller = page.locator("[data-web-scroll-container]");
-    await page.locator("#projects").evaluate((element) => element.scrollIntoView({ block: "start" }));
-    await expect(showcase).toBeVisible();
-    await expect(showcase.locator("canvas")).toBeVisible();
-    await expect(showcase.locator('video[data-active="true"]')).toHaveAttribute("src", "/videos/macbook-air-orbit-scrub.webm");
-    await page.screenshot({ path: "e2e/screenshots/projects-showcase/closed.png" });
+async function openShowcase(page: Page) {
+  await page.goto("/");
+  const root = page.getByTestId("project-showcase");
+  await expect(root).toHaveAttribute("data-model-state", "ready", { timeout: 20_000 });
+  await expect(page.locator(".project-cards-fallback")).toBeHidden();
+  await expect(root.locator(".project-showcase-pin")).toHaveCSS("position", "sticky");
+  await expect(root.locator("video")).toHaveCount(0);
+  const canvas = root.locator("canvas");
+  await expect(canvas).toHaveAttribute("data-engine", /three.js/);
+  await page.locator("#projects").evaluate((el) => el.scrollIntoView());
+  return canvas;
+}
 
-    await scroller.evaluate((element) => element.scrollBy(0, 800));
-    await page.waitForTimeout(400);
-    await expect.poll(() => showcase.locator("canvas").getAttribute("data-logical-frame").then(Number)).toBeGreaterThan(0);
-    await expect(showcase.locator("canvas")).toHaveAttribute("data-thumbnail-visible", "false");
-    await page.screenshot({ path: "e2e/screenshots/projects-showcase/opening.png" });
+async function scrollToPose(page: Page, heights: number) {
+  await page.getByTestId("project-showcase").evaluate((root, amount) => {
+    const scroller = root.closest("[data-web-scroll-container]")!;
+    scroller.scrollTop += root.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      + amount * window.innerHeight;
+  }, heights);
+}
 
-    const readState = () => showcase.evaluate((element) => ({
-      frame: Number(element.querySelector("canvas")!.getAttribute("data-logical-frame")),
-      visible: element.querySelector("canvas")!.dataset.thumbnailVisible === "true",
-      title: element.querySelector('article[aria-hidden="false"] h3')!.textContent,
-    }));
-    const laptopWidth = () => showcase.locator("canvas").evaluate((element) => {
-      const canvas = element as HTMLCanvasElement;
-      const pixels = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
-      let left = canvas.width;
-      let right = 0;
-      for (let pixel = 0; pixel < canvas.width * canvas.height; pixel += 1) {
-        if (pixels[pixel * 4 + 3] <= 32) continue;
-        const x = pixel % canvas.width;
-        left = Math.min(left, x);
-        right = Math.max(right, x);
-      }
-      return right - left + 1;
-    });
-    const scrollUntil = async (predicate: (state: Awaited<ReturnType<typeof readState>>) => boolean, direction = 1) => {
-      for (let step = 0; step < 35; step += 1) {
-        if (predicate(await readState())) return;
-        await scroller.evaluate((element, delta) => element.scrollBy(0, delta), 180 * direction);
-        await page.waitForTimeout(400);
-      }
-      expect(predicate(await readState())).toBe(true);
+test("swivels, opens, then closes and reopens for each project in either direction", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const canvas = await openShowcase(page);
+  const root = page.getByTestId("project-showcase");
+  const active = root.locator('article[aria-hidden="false"]');
+  const titles = await root.locator("article h3").allTextContents();
+  expect(titles.length).toBeGreaterThan(1);
+  await expect(canvas).toHaveAttribute("data-lid", "0");
+  await page.screenshot({ path: info.outputPath("closed.png") });
+
+  await scrollToPose(page, 0.17);
+  await expect.poll(() => canvas.getAttribute("data-orbit").then(Number)).toBeGreaterThan(0.02);
+  await expect(canvas).toHaveAttribute("data-lid", "0");
+  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "false");
+  await page.screenshot({ path: info.outputPath("swivel.png") });
+
+  await scrollToPose(page, 0.6);
+  await expect.poll(() => canvas.getAttribute("data-lid").then(Number)).toBeGreaterThan(0.25);
+  expect(Number(await canvas.getAttribute("data-orbit"))).toBeLessThan(1);
+  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "false");
+  await page.screenshot({ path: info.outputPath("opening.png") });
+
+  await scrollToPose(page, 2.7);
+  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "true");
+  await expect(active.locator("h3")).toHaveText(titles[0]);
+  await expect(active.getByRole("button")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("first-project.png") });
+
+  for (const direction of [1, -1]) {
+    const advanceUntil = async (pose: "partial" | "closed" | "open") => {
+      await page.waitForFunction(({ direction, pose }) => {
+        const canvas = document.querySelector<HTMLCanvasElement>(".project-showcase-canvas")!;
+        const lid = Number(canvas.dataset.lid);
+        if (pose === "partial" ? lid > 0.05 && lid < 0.95 : lid === (pose === "closed" ? 0 : 1)) {
+          return true;
+        }
+        canvas.closest("[data-web-scroll-container]")!.scrollBy(0, window.innerHeight * 0.3 * direction);
+        return false;
+      }, { direction, pose }, { polling: 250, timeout: 20_000 });
+      await expect(canvas).toHaveAttribute("data-thumbnail-visible", String(pose === "open"));
     };
-    await scrollUntil((state) => state.visible);
-    await expect(showcase.locator('video[data-active="true"]')).toHaveAttribute("src", "/videos/macbook-air-orbit-scrub.webm");
-    const orbitWidth = await laptopWidth();
-    await page.screenshot({ path: test.info().outputPath("project-1-swivel.png") });
-    for (const direction of [1, -1]) {
-      const titles = direction === 1
-        ? ["BiteScout", "Lutoko", "Developer Portfolio"]
-        : ["Lutoko", "BiteScout", "RAG Backend"];
-      for (const title of titles) {
-        await scrollUntil((state) => state.frame > 2 && state.frame < 58, direction);
-        expect((await readState()).visible).toBe(false);
-        await scrollUntil((state) => state.frame < 1, direction);
-        expect((await readState()).visible).toBe(false);
-        await page.screenshot({ path: test.info().outputPath(`${direction}-${title}-closed.png`) });
-        await scrollUntil((state) => state.title === title && state.frame > 2 && state.frame < 58, direction);
-        expect((await readState()).visible).toBe(false);
-        await scrollUntil((state) => state.title === title && state.visible, direction);
-        await expect(showcase.locator('video[data-active="true"]')).toHaveAttribute("src", title === "RAG Backend"
-          ? "/videos/macbook-air-orbit-scrub.webm"
-          : "/videos/macbook-air-open-close-scrub.webm");
-        expect(Math.abs(await laptopWidth() - orbitWidth)).toBeLessThan(20);
-        await page.screenshot({ path: test.info().outputPath(`${direction}-${title}-open.png`) });
-      }
+    const order = direction === 1 ? titles.slice(1) : titles.slice(0, -1).reverse();
+    for (const title of order) {
+      await advanceUntil("partial");
+      await advanceUntil("closed");
+      await page.screenshot({ path: info.outputPath(`${direction}-${title}-closed.png`) });
+      await advanceUntil("partial");
+      await expect(active.locator("h3")).toHaveText(title);
+      await advanceUntil("open");
+      await expect(canvas).toHaveAttribute("data-orbit", "1");
+      await page.screenshot({ path: info.outputPath(`${direction}-${title}-open.png`) });
     }
+  }
+  await scrollToPose(page, -0.15);
+  await expect(canvas).toHaveAttribute("data-orbit", "0");
+  await expect(canvas).toHaveAttribute("data-lid", "0");
+  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "false");
+});
+
+test("reveals each description only after its title has appeared", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openShowcase(page);
+  const showcase = page.getByTestId("project-showcase");
+  const scroller = page.locator("[data-web-scroll-container]");
+  const readCopy = () => showcase.evaluate((element) => {
+    const panel = element.querySelector('article[aria-hidden="false"]')!;
+    const opacity = (node: Element) => Number(getComputedStyle(node).opacity);
+    const lines = Array.from(panel.querySelectorAll(".project-showcase-line"));
+    return {
+      title: panel.querySelector("h3")!.textContent,
+      titleOpacity: opacity(panel.querySelector("h3")!),
+      lineOpacities: lines.map(opacity),
+    };
   });
+  const before = await readCopy();
+  expect(before.titleOpacity).toBe(0);
+  expect(before.lineOpacities.length).toBeGreaterThan(0);
+  expect(before.lineOpacities.every((value) => value === 0)).toBe(true);
 
-  test("reveals each description only after its title has appeared", async ({ page }) => {
-    test.setTimeout(120_000);
-    await page.goto("/");
-    const showcase = page.getByTestId("project-showcase");
-    await expect(showcase).toHaveAttribute("data-cache-ready", "true", { timeout: 120_000 });
-    const scroller = page.locator("[data-web-scroll-container]");
-    await page.locator("#projects").evaluate((element) => element.scrollIntoView({ block: "start" }));
-    await page.waitForTimeout(400);
+  const seen = new Set<string>();
+  for (let step = 0; step < 120 && seen.size < 3; step += 1) {
+    await scroller.evaluate((element) => element.scrollBy(0, 120));
+    await page.waitForTimeout(250);
+    const copy = await readCopy();
+    if (copy.lineOpacities.some((value) => value > 0)) {
+      expect(copy.titleOpacity).toBe(1);
+      seen.add(copy.title!);
+    }
+  }
+  expect(seen.size).toBe(3);
+});
 
-    const readCopy = () => showcase.evaluate((element) => {
-      const panel = element.querySelector('article[aria-hidden="false"]')!;
-      const opacity = (node: Element) => Number(getComputedStyle(node).opacity);
-      const lines = Array.from(panel.querySelectorAll(".project-showcase-line"));
-      return {
-        title: panel.querySelector("h3")!.textContent,
-        titleOpacity: opacity(panel.querySelector("h3")!),
-        lineOpacities: lines.map(opacity),
+test("maps the project onto the display without covering the notch or bezel", async ({ page }, info) => {
+  // Use the same test pattern for local artwork and S3-backed thumbnails.
+  await page.route(/\/(?:projects\/rag-backend\.svg|api\/projects\/[^/]+\/[^/]+)$/, (route) => route.fulfill({
+    contentType: "image/svg+xml",
+    body: `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000">
+      <path fill="#ff00ff" d="M0 0h1600v1000H0z"/><path fill="#00ff00" d="M400 250h800v500H400z"/>
+    </svg>`,
+  }));
+  const canvas = await openShowcase(page);
+  await scrollToPose(page, 1.8);
+  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "true");
+
+  // Sample the composited screenshot. WebGL clears the drawing buffer after each paint.
+  await expect(page.locator("[data-web-scroll-container]")).toHaveCSS("opacity", "1");
+  const shot = await page.screenshot({ path: info.outputPath("bezel.png"), scale: "css" });
+  const colors = await canvas.evaluate(async (el, png) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + png;
+    await image.decode();
+    const surface = document.createElement("canvas");
+    surface.width = image.width;
+    surface.height = image.height;
+    const ctx = surface.getContext("2d")!;
+    ctx.drawImage(image, 0, 0);
+    const box = el.getBoundingClientRect();
+    return [[0.25, 0.33], [0.75, 0.33], [0.25, 0.61], [0.75, 0.61], [0.5, 0.45], [0.5, 0.295], [0.223, 0.45]].map(
+      ([x, y]) => Array.from(ctx.getImageData(box.left + x * box.width, box.top + y * box.height, 1, 1).data).slice(0, 3)
+    );
+  }, shot.toString("base64"));
+  expect(colors.slice(0, 4)).toEqual(Array(4).fill([255, 0, 255]));
+  expect(colors[4]).toEqual([0, 255, 0]);
+  expect(colors[5]).not.toEqual([255, 0, 255]);
+  expect(colors[6]).not.toEqual([255, 0, 255]);
+});
+
+test("keeps every description line visible when a narrower window wraps the text", async ({ page }, info) => {
+  const canvas = await openShowcase(page);
+  const lines = page.getByTestId("project-showcase").getByRole("article").locator(".project-showcase-line");
+  await scrollToPose(page, 2.8);
+  await expect(lines.last()).toHaveCSS("opacity", "1");
+  const count = await lines.count();
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect.poll(() => lines.count()).toBeGreaterThan(count);
+  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "true");
+  await expect(lines.last()).toHaveCSS("opacity", "1");
+  await page.screenshot({ path: info.outputPath("narrow-window.png") });
+});
+
+test.describe("high-DPI rendering", () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  test("draws the moving hinge and stops rendering while only the copy changes", async ({ page }, info) => {
+    const canvas = await openShowcase(page);
+    expect(await canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBeLessThanOrEqual(1440);
+    await canvas.evaluate((el: HTMLCanvasElement) => {
+      const gl = el.getContext("webgl2")!;
+      const draw = gl.drawElements.bind(gl);
+      let draws = 0;
+      gl.drawElements = (...args) => {
+        el.dataset.draws = String(++draws);
+        draw(...args);
       };
     });
-    const before = await readCopy();
-    expect(before.titleOpacity).toBe(0);
-    expect(before.lineOpacities.length).toBeGreaterThan(0);
-    expect(before.lineOpacities.every((value) => value === 0)).toBe(true);
-
-    const seen = new Set<string>();
-    for (let step = 0; step < 120 && seen.size < 3; step += 1) {
-      await scroller.evaluate((element) => element.scrollBy(0, 120));
-      await page.waitForTimeout(250);
-      const copy = await readCopy();
-      if (copy.lineOpacities.some((value) => value > 0)) {
-        expect(copy.titleOpacity).toBe(1);
-        seen.add(copy.title!);
-      }
-    }
-    expect(seen.size).toBe(3);
-  });
-
-  test("fits the thumbnail inside the screen and preserves the notch", async ({ page }) => {
-    await page.route("**/projects/rag-backend.svg", (route) => route.fulfill({
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000"><path fill="#ff00ff" d="M0 0h1600v1000H0z"/><path fill="#00ff00" d="M400 250h800v500H400z"/></svg>',
-    }));
-    await page.goto("/");
-    const canvas = page.locator(".project-showcase-canvas");
-    await expect(page.getByTestId("project-showcase")).toHaveAttribute("data-cache-ready", "true", { timeout: 120_000 });
-    await page.locator("#projects").evaluate((element) => element.scrollIntoView());
-    await page.locator("[data-web-scroll-container]").evaluate((element) => element.scrollBy(0, 1800));
+    await scrollToPose(page, 1.25);
     await expect(canvas).toHaveAttribute("data-thumbnail-visible", "true");
-    const colors = await canvas.evaluate((element) => {
-      const context = (element as HTMLCanvasElement).getContext("2d")!;
-      const ratio = (element as HTMLCanvasElement).width / 1080;
-      return [[260, 400], [825, 400], [270, 675], [815, 675], [540, 500], [540, 315], [240, 500]].map(
-        ([x, y]) => Array.from(context.getImageData(x * ratio, y * ratio, 1, 1).data).slice(0, 3)
-      );
-    });
-    expect(colors.slice(0, 4)).toEqual(Array(4).fill([255, 0, 255]));
-    expect(colors[4]).toEqual([0, 255, 0]);
-    expect(colors[5]).not.toEqual([255, 0, 255]);
-    expect(colors[6]).not.toEqual([255, 0, 255]);
-    await page.screenshot({ path: `e2e/screenshots/projects-showcase/bezel-${test.info().project.name}.png` });
-  });
-
-  test("keeps static cards and skips the video on mobile", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/");
-    await expect(page.getByTestId("project-showcase")).toBeHidden();
-    await expect(page.locator(".project-cards-fallback")).toBeVisible();
-    for (const video of await page.locator(".project-showcase-video").all()) {
-      await expect(video).not.toHaveAttribute("src");
-    }
-    await page.screenshot({ path: "e2e/screenshots/projects-showcase/mobile-cards.png" });
-  });
-
-  test("keeps project cards when Projects is reached before the cache is ready", async ({ page }) => {
-    await page.route("**/videos/*scrub.webm", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-      await route.continue();
-    });
-    await page.goto("/", { waitUntil: "domcontentloaded" });
-    await page.locator("#projects").evaluate((element) => element.scrollIntoView({ block: "start" }));
-    const showcase = page.getByTestId("project-showcase");
-    await expect(page.locator(".project-cards-fallback")).toBeVisible();
-    await expect(showcase).toHaveAttribute("data-cache-ready", "false");
-    await page.waitForTimeout(3000);
-    await expect(page.locator(".project-cards-fallback")).toBeVisible();
-    await expect(showcase).toBeHidden();
-    await expect(showcase.locator("..")).not.toHaveClass(/pin-spacer/);
-    await page.screenshot({ path: test.info().outputPath("early-project-card-fallback.png") });
-    for (const video of await showcase.locator("video").all()) {
-      await expect(video).not.toHaveAttribute("src");
-    }
-  });
-
-  test("falls back to project cards if a clip fails to load", async ({ page }) => {
-    await page.route("**/videos/*scrub.webm", (route) => route.abort());
-    await page.goto("/");
-    const showcase = page.getByTestId("project-showcase");
-    await expect(showcase).toHaveClass(/project-showcase-failed/);
-    await expect(page.locator(".project-cards-fallback")).toBeVisible();
-    await expect(showcase.locator("..")).not.toHaveClass(/pin-spacer/);
-    await page.screenshot({ path: test.info().outputPath("video-load-fallback.png") });
+    const draws = Number(await canvas.getAttribute("data-draws"));
+    expect(draws).toBeGreaterThan(0);
+    await scrollToPose(page, 2.8);
+    const details = page.getByTestId("project-showcase").getByRole("button", { name: "View details" });
+    await expect(details).toBeVisible();
+    expect(Number(await canvas.getAttribute("data-draws"))).toBe(draws);
+    await page.screenshot({ path: info.outputPath("high-dpi-open.png") });
+    await details.click();
+    await expect(page.getByRole("dialog", { name: "RAG Backend" })).toBeVisible();
   });
 });
 
-test.describe("showcase scroll performance", () => {
-  test.use({ deviceScaleFactor: 2 });
-
-  test("uses cached frames without seeking or pixel processing while scrolling", async ({ page }, testInfo) => {
-    test.setTimeout(120_000);
-    await page.goto("/");
-    const showcase = page.getByTestId("project-showcase");
-    await expect(showcase).toHaveAttribute("data-cache-ready", "true", { timeout: 120_000 });
-    await expect(showcase.locator("..")).toHaveClass(/pin-spacer/);
-    const metrics = await showcase.evaluate(async (root) => {
-      const scroller = document.querySelector<HTMLElement>("[data-web-scroll-container]")!;
-      const spacer = root.parentElement!;
-      const start = scroller.scrollTop + spacer.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-      const distance = spacer.offsetHeight - (root as HTMLElement).offsetHeight;
-      const clips = Array.from(root.querySelectorAll("video"));
-      let seeks = 0;
-      const handlers = clips.map((clip) => {
-        const seeking = () => { seeks += 1; };
-        clip.addEventListener("seeking", seeking);
-        return { seeking };
-      });
-      let pixelReads = 0;
-      let pixelWrites = 0;
-      const canvasDraws: number[] = [];
-      const originalGet = CanvasRenderingContext2D.prototype.getImageData;
-      const originalPut = CanvasRenderingContext2D.prototype.putImageData;
-      const originalDraw = CanvasRenderingContext2D.prototype.drawImage;
-      CanvasRenderingContext2D.prototype.getImageData = function (...args: Parameters<typeof originalGet>) {
-        pixelReads += 1;
-        return originalGet.apply(this, args);
-      };
-      CanvasRenderingContext2D.prototype.putImageData = function (this: CanvasRenderingContext2D, ...args: Parameters<typeof originalPut>) {
-        pixelWrites += 1;
-        return originalPut.apply(this, args);
-      } as typeof originalPut;
-      CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: Parameters<typeof originalDraw>) {
-        const began = performance.now();
-        const result = originalDraw.apply(this, args);
-        if ((this.canvas as HTMLCanvasElement).classList?.contains("project-showcase-canvas")) canvasDraws.push(performance.now() - began);
-        return result;
-      } as typeof originalDraw;
-      const frames: number[] = [];
-      try {
-        await new Promise<void>((resolve) => {
-          const began = performance.now();
-          let previous = began;
-          const tick = (now: number) => {
-            frames.push(now - previous);
-            previous = now;
-            const progress = Math.min(1, (now - began) / 14_000);
-            scroller.scrollTop = start + distance * (progress < 0.5 ? progress * 2 : 2 - progress * 2);
-            if (progress < 1) requestAnimationFrame(tick);
-            else resolve();
-          };
-          requestAnimationFrame(tick);
-        });
-        await new Promise((resolve) => setTimeout(resolve, 700));
-      } finally {
-        clips.forEach((clip, index) => clip.removeEventListener("seeking", handlers[index].seeking));
-        CanvasRenderingContext2D.prototype.getImageData = originalGet;
-        CanvasRenderingContext2D.prototype.putImageData = originalPut;
-        CanvasRenderingContext2D.prototype.drawImage = originalDraw;
-      }
-      const summarize = (values: number[]) => {
-        values.sort((a, b) => a - b);
-        return { count: values.length, p95: values[Math.floor(values.length * 0.95)], max: values.at(-1) };
-      };
-      return { frames: summarize(frames.slice(2)), seeks, pixelReads, pixelWrites, canvasDraws: summarize(canvasDraws) };
-    });
-    await testInfo.attach("scroll-timing", { body: JSON.stringify(metrics, null, 2), contentType: "application/json" });
-    expect(metrics.seeks).toBe(0);
-    expect(metrics.pixelReads).toBe(0);
-    expect(metrics.pixelWrites).toBe(0);
-    // Keep the headless rAF metric observable; enforce the deterministic canvas work budget below.
-    expect(metrics.frames.p95).toBeLessThan(100);
-    expect(metrics.canvasDraws.p95).toBeLessThan(16.7);
-    await expect.poll(() => showcase.locator("canvas").getAttribute("data-logical-frame").then(Number)).toBeLessThan(1);
-  });
-
-  test("reuses the decoded frame during text reveals on high-DPI screens", async ({ page }) => {
-    test.setTimeout(120_000);
-    await page.goto("/");
-    await expect(page.getByTestId("project-showcase")).toHaveAttribute("data-cache-ready", "true", { timeout: 120_000 });
-    const canvas = page.locator(".project-showcase-canvas");
-    await page.locator("#projects").evaluate((element) => element.scrollIntoView());
-    await page.locator("[data-web-scroll-container]").evaluate((element) => element.scrollBy(0, 1800));
+test("shows the scrolling laptop in portrait and landscape on mobile", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const canvas = await openShowcase(page);
+  await expect(canvas).toHaveAttribute("data-lid", "0");
+  await scrollToPose(page, 0.6);
+  await expect.poll(() => canvas.getAttribute("data-lid").then(Number)).toBeGreaterThan(0.25);
+  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "false");
+  await page.screenshot({ path: info.outputPath("portrait-opening.png") });
+  const track = page.getByTestId("project-showcase");
+  const details = track.getByRole("button", { name: "View details" });
+  const checkOpenProject = async (orientation: string) => {
+    await scrollToPose(page, 2.7);
     await expect(canvas).toHaveAttribute("data-thumbnail-visible", "true");
-    expect(await canvas.evaluate((element) => (element as HTMLCanvasElement).width)).toBeLessThanOrEqual(960);
+    await expect(track.locator(".project-showcase-actions").first()).toHaveCSS("opacity", "1");
+    await expect(details).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".project-cards-fallback")).toBeHidden();
+    await page.screenshot({ path: info.outputPath(`mobile-${orientation}.png`) });
+  };
+  await checkOpenProject("portrait");
+  const trackHeight = () => track.evaluate((el: HTMLElement) => el.offsetHeight);
+  const portraitHeight = await trackHeight();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(trackHeight).toBeLessThan(portraitHeight);
+  await checkOpenProject("landscape");
+  await details.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
 
-    const work = await page.evaluate(async () => {
-      let reads = 0;
-      let draws = 0;
-      const original = CanvasRenderingContext2D.prototype.getImageData;
-      const originalDraw = CanvasRenderingContext2D.prototype.drawImage;
-      CanvasRenderingContext2D.prototype.getImageData = function (...args: Parameters<typeof original>) {
-        reads += 1;
-        return original.apply(this, args);
-      };
-      CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: Parameters<typeof originalDraw>) {
-        if ((this.canvas as HTMLCanvasElement).classList?.contains("project-showcase-canvas")) draws += 1;
-        return originalDraw.apply(this, args);
-      } as typeof originalDraw;
-      try {
-        const scroller = document.querySelector("[data-web-scroll-container]")!;
-        for (let step = 0; step < 20; step += 1) {
-          scroller.scrollBy(0, 10);
-          await new Promise((resolve) => setTimeout(resolve, 20));
+test("keeps the MacBook open while switching projects with reduced motion", async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const canvas = await openShowcase(page);
+  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "true");
+  const active = page.getByTestId("project-showcase").getByRole("article");
+  await expect(active.getByRole("heading")).toHaveText("RAG Backend");
+  await scrollToPose(page, 1.5);
+  await expect(active.getByRole("heading")).toHaveText("BiteScout");
+  await expect(canvas).toHaveAttribute("data-lid", "1");
+  await expect(canvas).toHaveAttribute("data-orbit", "1");
+  await page.screenshot({ path: info.outputPath("reduced-motion.png") });
+});
+
+test("finishes loading the laptop when Projects is reached early", async ({ page }, info) => {
+  const pending = Promise.withResolvers<void>();
+  await page.route(modelPath, async (route) => {
+    await pending.promise;
+    await route.continue();
+  });
+  const requested = page.waitForRequest(modelPath);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await requested;
+  await page.locator("#projects").evaluate((el) => el.scrollIntoView());
+  const root = page.getByTestId("project-showcase");
+  const cards = page.locator(".project-cards-fallback");
+  await expect(root.getByRole("status")).toBeVisible();
+  await expect(cards).toBeHidden();
+  await page.screenshot({ path: info.outputPath("loading.png") });
+  pending.resolve();
+  await expect(root).toHaveAttribute("data-model-state", "ready", { timeout: 15_000 });
+  await scrollToPose(page, 2);
+  await expect(root.locator("canvas")).toHaveAttribute("data-thumbnail-visible", "true");
+  await expect(cards).toBeHidden();
+  await page.screenshot({ path: info.outputPath("loaded.png") });
+});
+
+test("keeps working project cards if the model fails", async ({ page }, info) => {
+  await page.route(modelPath, (route) => route.abort());
+  const failed = page.waitForEvent("requestfailed", (request) => request.url().endsWith(".glb"));
+  await page.goto("/");
+  await failed;
+  await page.locator("#projects").evaluate((el) => el.scrollIntoView());
+  const root = page.getByTestId("project-showcase");
+  await expect(root).toBeHidden();
+  expect(await root.evaluate((el) => el.style.height)).toBe("");
+  const cards = page.locator(".project-cards-fallback");
+  await expect(cards).toBeVisible();
+  await cards.getByRole("button").first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("model-failure.png") });
+});
+
+test("shows project cards when WebGL is unavailable on startup", async ({ page }, info) => {
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype;
+    canvas.getContext = new Proxy(canvas.getContext, {
+      apply: (getContext, element, args) =>
+        args[0] === "webgl2" ? null : Reflect.apply(getContext, element, args),
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("project-showcase")).toHaveAttribute("data-model-state", "failed");
+  const cards = page.locator(".project-cards-fallback");
+  await cards.scrollIntoViewIfNeeded();
+  await expect(cards.getByRole("article").first()).toHaveCSS("opacity", "1");
+  await page.screenshot({ path: info.outputPath("webgl-unavailable.png") });
+});
+
+test("releases the sticky track if WebGL is lost", async ({ page }, info) => {
+  const canvas = await openShowcase(page);
+  await canvas.evaluate((el) => el.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+  await expect(page.getByTestId("project-showcase")).toBeHidden();
+  await expect(page.locator(".project-cards-fallback")).toBeVisible();
+  expect(await page.getByTestId("project-showcase").evaluate((el) => el.style.height)).toBe("");
+  await page.screenshot({ path: info.outputPath("context-loss.png") });
+});
+
+test.describe("CVee iPhone", () => {
+  async function openPhone(page: Page) {
+    await page.goto("/#cvee");
+    const phone = page.locator("#cvee");
+    await expect(phone).toHaveAttribute("data-model-state", "ready", { timeout: 20_000 });
+    await expect(phone.getByRole("heading", { name: "CVee" })).toBeInViewport();
+    await expect(phone.locator("canvas")).toHaveAttribute("data-engine", /three.js/);
+    await expect(phone.locator(".iphone-fallback")).toBeHidden();
+    return phone;
+  }
+
+  test("rotates from the orange back and scrolls through the four app screens", async ({ page }, info) => {
+    const phone = await openPhone(page);
+    const canvas = phone.getByRole("img", { name: /iPhone 17 Pro Max/ });
+    await expect(canvas).toHaveAccessibleName(/Cosmic Orange/);
+    await page.screenshot({ path: info.outputPath("cvee-back.png") });
+    const scroll = async (progress: number) => {
+      await phone.evaluate((el, progress) => {
+        const scroller = el.closest("[data-web-scroll-container]")!;
+        scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+          + progress * (el.clientHeight - scroller.clientHeight);
+      }, progress);
+    };
+    await scroll(0.23);
+    await expect(canvas).toHaveAccessibleName(/Task library/);
+    // Check the rendered app, including the coral quick-capture card below the mascot.
+    await expect.poll(async () => {
+      const png = await page.screenshot({ scale: "css" });
+      return canvas.evaluate(async (el, bytes) => {
+        const image = new Image();
+        image.src = "data:image/png;base64," + bytes;
+        await image.decode();
+        const ctx = document.createElement("canvas").getContext("2d")!;
+        const box = el.getBoundingClientRect();
+        ctx.drawImage(image, box.x + box.width * 0.4, box.y + box.height * 0.30,
+          box.width * 0.2, box.height * 0.06, 0, 0, 24, 12);
+        const pixels = ctx.getImageData(0, 0, 24, 12).data;
+        let coral = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] > 210 && pixels[i + 1] > 70 && pixels[i + 1] < 145 && pixels[i + 2] < 150) coral++;
         }
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        return { reads, draws };
-      } finally {
-        CanvasRenderingContext2D.prototype.getImageData = original;
-        CanvasRenderingContext2D.prototype.drawImage = originalDraw;
-      }
-    });
-    expect(work).toEqual({ reads: 0, draws: 0 });
-    await expect(canvas).toHaveAttribute("data-thumbnail-visible", "true");
-    await page.screenshot({ path: test.info().outputPath("high-dpi-open.png") });
+        return coral > 24 * 12 / 2;
+      }, png.toString("base64"));
+    }).toBe(true);
+    await page.screenshot({ path: info.outputPath("cvee-tasks.png") });
+    await scroll(0.45);
+    await expect(canvas).toHaveAccessibleName(/Saved jobs/);
+    await scroll(0.68);
+    await expect(canvas).toHaveAccessibleName(/Resume wizard/);
+    await scroll(0.93);
+    await expect(canvas).toHaveAccessibleName(/Job match report/);
+    await expect(phone.getByRole("button", { name: "Next preview" })).toBeDisabled();
+    await scroll(0);
+    await expect(canvas).toHaveAccessibleName(/Cosmic Orange/);
   });
 
-  test("respects reduced motion without loading video", async ({ page }) => {
+  test("keeps phone controls and the project source accessible on mobile", async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const phone = await openPhone(page);
+    const next = phone.getByRole("button", { name: "Next preview" });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    await next.click();
+    await expect(phone.getByText("Task library")).toBeVisible();
+    await next.click();
+    await expect(phone.getByText("Saved jobs")).toBeVisible();
+    await phone.getByRole("button", { name: "Previous preview" }).click();
+    await expect(phone.getByText("Task library")).toBeVisible();
+    await page.screenshot({ path: info.outputPath("cvee-mobile.png") });
+    await phone.getByRole("button", { name: "View details" }).click();
+    const modal = page.getByRole("dialog", { name: "CVee" });
+    await expect(modal.getByRole("link", { name: "Source Code" })).toHaveAttribute(
+      "href", "https://github.com/Drei010/CVee-resumebuilder"
+    );
+    await expect(modal.getByText("SwiftUI")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(modal).toBeHidden();
+  });
+
+  test("lets reduced-motion visitors browse screens without spinning", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
-    await expect(page.getByTestId("project-showcase")).toBeHidden();
-    await expect(page.locator(".project-cards-fallback")).toBeVisible();
-    for (const video of await page.locator(".project-showcase-video").all()) {
-      await expect(video).not.toHaveAttribute("src");
-    }
+    const phone = await openPhone(page);
+    await expect(phone.getByText("Task library")).toBeVisible();
+    await phone.getByRole("button", { name: "Next preview" }).click();
+    await expect(phone.getByText("Saved jobs")).toBeVisible();
+    expect(await phone.evaluate((el) => el.clientHeight)).toBeLessThan(page.viewportSize()!.height * 1.3);
+  });
+
+  test("falls back only for CVee if its screen texture fails", async ({ page }, info) => {
+    await page.route("**/projects/cvee/experience.webp", (route) => route.abort());
+    await page.goto("/#cvee");
+    const phone = page.locator("#cvee");
+    await expect(phone).toHaveAttribute("data-model-state", "failed", { timeout: 15_000 });
+    await expect(page.getByTestId("project-showcase")).toHaveAttribute("data-model-state", "ready");
+    await expect(page.locator(".project-cards-fallback")).toBeHidden();
+    await expect(phone.locator(".iphone-pin")).toBeHidden();
+    await phone.getByRole("button", { name: "View details for CVee" }).click();
+    await expect(page.getByRole("dialog", { name: "CVee" })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("cvee-fallback.png") });
   });
 });

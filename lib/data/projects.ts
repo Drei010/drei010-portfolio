@@ -48,3 +48,20 @@ export const projectsData: Project[] = [
     repoUrl: "https://github.com/Drei010/Idea-Generator",
   },
 ];
+
+export const cveeProject: Project = {
+  id: "cvee",
+  title: "CVee",
+  description:
+    "An iPhone and iPad app that turns everyday work into a tailored résumé. Save job listings, pick relevant achievements, and check your draft against the job requirements.",
+  thumbnail: "/projects/cvee/preview.webp",
+  techStack: ["SwiftUI", "SwiftData", "Vision", "Apple Intelligence", "PDFKit"],
+  repoUrl: "https://github.com/Drei010/CVee-resumebuilder",
+};
+
+export const cveeScreens = [
+  { title: "Task library", image: "/projects/cvee/tasks.webp" },
+  { title: "Saved jobs", image: "/projects/cvee/jobs.webp" },
+  { title: "Resume wizard", image: "/projects/cvee/experience.webp" },
+  { title: "Job match report", image: "/projects/cvee/match.webp" },
+];

@@ -1,0 +1,108 @@
+import {
+  CanvasTexture, Mesh, MeshBasicMaterial, PerspectiveCamera, PMREMGenerator,
+  ReinhardToneMapping, Scene, SRGBColorSpace, WebGLRenderer,
+} from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+async function loadThumbnail(src: string) {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+
+  // Rasterize SVGs at display resolution and keep wide screenshots uncropped.
+  const surface = document.createElement("canvas");
+  surface.width = 1280;
+  surface.height = 800;
+  const ctx = surface.getContext("2d")!;
+  ctx.fillStyle = "#101114";
+  ctx.fillRect(0, 0, surface.width, surface.height);
+  const scale = Math.min(surface.width / image.naturalWidth, surface.height / image.naturalHeight);
+  const width = image.naturalWidth * scale;
+  const height = image.naturalHeight * scale;
+  ctx.drawImage(image, (surface.width - width) / 2, (surface.height - height) / 2, width, height);
+
+  const texture = new CanvasTexture(surface);
+  texture.colorSpace = SRGBColorSpace;
+  texture.flipY = false;
+  return texture;
+}
+
+export async function createMacBook(canvas: HTMLCanvasElement, thumbnails: string[], signal: AbortSignal) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const [model, textures] = await Promise.all([
+    loader.loadAsync("/models/macbook-air-m4.glb"),
+    Promise.all(thumbnails.map(loadThumbnail)),
+  ]);
+  signal.throwIfAborted();
+
+  const hinge = model.scene.getObjectByName("Hinge");
+  const screen = model.scene.getObjectByName("Display")?.getObjectByProperty("isMesh", true);
+  if (!hinge || !(screen instanceof Mesh) || !(screen.material instanceof MeshBasicMaterial)) {
+    throw new Error("Missing MacBook hinge or display");
+  }
+  const display = screen.material;
+  display.toneMapped = false;
+  const wallpaper = display.map;
+  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.toneMapping = ReinhardToneMapping;
+  const scene = new Scene();
+  const room = new RoomEnvironment();
+  const generator = new PMREMGenerator(renderer);
+  const lighting = generator.fromScene(room, 0.04);
+  generator.dispose();
+  room.dispose();
+  scene.environment = lighting.texture;
+  scene.environmentRotation.y = 0.8;
+  scene.add(model.scene);
+  textures.forEach((texture) => renderer.initTexture(texture));
+
+  // Match the Blender orbit's 56 mm lens, target and radius, in metres.
+  const camera = new PerspectiveCamera(35.64, 1, 0.1, 2);
+  const pose = { orbit: 0, lid: 0, project: 0 };
+  let lastOrbit = -1;
+  let lastLid = -1;
+  const draw = () => {
+    const { orbit, lid, project } = pose;
+    const open = orbit === 1 && lid === 1;
+    const map = open ? textures[project] : wallpaper;
+    if (orbit === lastOrbit && lid === lastLid && display.map === map) return;
+    lastOrbit = orbit;
+    lastLid = lid;
+    display.map = map;
+    // The exported lid leans back by 0.0095 radians in its upright pose.
+    hinge.rotation.x = (Math.PI / 2 - 0.0095) * (1 - lid);
+    const angle = (Math.PI + 0.5) * (1 - orbit);
+    camera.position.set(Math.sin(angle) * 0.7634, 0.226, Math.cos(angle) * 0.7634 - 0.038);
+    camera.lookAt(0, 0.053 + 0.05 * orbit, -0.038);
+    renderer.render(scene, camera);
+    canvas.dataset.orbit = String(orbit);
+    canvas.dataset.lid = String(lid);
+    canvas.dataset.thumbnailVisible = String(open);
+  };
+
+  function resize() {
+    const density = Math.max(1.5, window.devicePixelRatio);
+    const size = Math.min(1440, Math.round(canvas.getBoundingClientRect().width * density));
+    if (!size || (canvas.width === size && canvas.height === size)) return;
+    renderer.setSize(size, size, false);
+    lastOrbit = -1;
+    draw();
+  }
+
+  function dispose() {
+    model.scene.traverse((node) => {
+      if (node instanceof Mesh) {
+        node.geometry.dispose();
+        node.material.dispose();
+      }
+    });
+    wallpaper?.dispose();
+    textures.forEach((texture) => texture.dispose());
+    lighting.dispose();
+    renderer.dispose();
+  }
+
+  return { pose, draw, resize, dispose };
+}

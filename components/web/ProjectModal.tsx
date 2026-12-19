@@ -90,7 +90,7 @@ export function ProjectModal({ project, onClose }: ProjectModalProps) {
           {/* Modal panel */}
           <motion.div
             ref={modalRef}
-            className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
+            className="relative max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-surface shadow-2xl"
             role="dialog"
             aria-modal="true"
             aria-labelledby="project-modal-title"

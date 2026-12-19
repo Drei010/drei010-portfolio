@@ -44,16 +44,29 @@ test("replaces built-in projects only when a complete S3 project is available", 
     await page.goto("/");
     const section = page.locator("#projects");
     const cards = section.locator(".project-cards-fallback article");
+    const laptop = section.getByTestId("project-showcase");
     await expect(cards).toHaveCount(projectsData.length);
+    await expect(laptop).toHaveAttribute("data-model-state", "ready", { timeout: 20_000 });
+    await expect(laptop.locator("article")).toHaveCount(projectsData.length);
     await section.evaluate((el) => el.scrollIntoView());
-    await expect(cards.first()).toHaveCSS("opacity", "1");
+    await expect(cards.first()).toBeHidden();
     await page.screenshot({ path: testInfo.outputPath("incomplete-upload.png") });
 
     files.set("01-preview/cover.jpg", cover);
     await page.reload();
     await expect(cards).toHaveCount(1);
-    await expect(section.getByText("1 build", { exact: true })).toBeVisible();
+    await expect(section.getByText("2 builds", { exact: true })).toBeVisible();
+    await expect(section.locator("#cvee h3").first()).toHaveText("CVee");
     await expect(section.locator(".project-showcase-panel h3")).toHaveText(project.title);
+    await expect(laptop).toHaveAttribute("data-model-state", "ready", { timeout: 20_000 });
+    await laptop.evaluate((el) => {
+      el.scrollIntoView();
+      const scroller = el.closest("[data-web-scroll-container]")!;
+      scroller.scrollBy(0, (el.clientHeight - scroller.clientHeight) * 0.85);
+    });
+    await expect(laptop.locator("canvas")).toHaveAttribute("data-thumbnail-visible", "true");
+    await page.screenshot({ path: testInfo.outputPath("s3-laptop.png") });
+    await laptop.locator("canvas").dispatchEvent("webglcontextlost");
     await expect(cards.getByRole("heading")).toHaveText(project.title);
     await expect(cards).toContainText(project.description);
     await cards.scrollIntoViewIfNeeded();
@@ -70,7 +83,8 @@ test("replaces built-in projects only when a complete S3 project is available", 
     files.set("00-first/project.json", JSON.stringify({ ...project, title: "First project" }));
     files.set("00-first/cover.jpg", cover);
     await page.reload();
-    await expect(cards.getByRole("heading")).toHaveText(["First project", project.title]);
+    await expect(laptop.locator("article h3")).toHaveText(["First project", project.title]);
+    await expect(cards.locator("h3")).toHaveText(["First project", project.title]);
   } finally {
     s3.close();
     s3.closeAllConnections();

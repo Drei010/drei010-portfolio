@@ -12,6 +12,7 @@ async function smoothScrollTo(page: import("@playwright/test").Page, sectionId: 
 
 test.describe("Manual walkthrough: scroll sections and open Lutoko project", () => {
   test("scrolls through each section and opens the Lutoko project modal", async ({ page }) => {
+    test.slow();
     await page.goto("/");
     await page.getByRole("heading", { name: "Andrei Kyle Hidalgo" }).waitFor({ state: "visible" });
     await page.waitForTimeout(500);
@@ -22,9 +23,21 @@ test.describe("Manual walkthrough: scroll sections and open Lutoko project", () 
       await page.screenshot({ path: `e2e/screenshots/walkthrough/${sectionId}.png` });
     }
 
-    // Open the Lutoko project card from the Projects section.
-    await page.getByRole("button", { name: "View details for Lutoko" }).click();
-    await page.locator("#project-modal-title").waitFor({ state: "visible" });
+    const showcase = page.getByTestId("project-showcase");
+    if (await showcase.isVisible()) {
+      const lutoko = showcase.getByRole("article").filter({ hasText: "Lutoko" });
+      const details = lutoko.getByRole("button", { name: "View details" });
+      const scroller = page.locator("[data-web-scroll-container]");
+      await expect.poll(async () => {
+        if (await details.isVisible()) return true;
+        await scroller.evaluate((el) => el.scrollBy(0, -window.innerHeight / 2));
+        return false;
+      }, { intervals: [400], timeout: 45_000 }).toBe(true);
+      await details.click();
+    } else {
+      await page.getByRole("button", { name: "View details for Lutoko" }).click();
+    }
+    await expect(page.getByRole("dialog", { name: "Lutoko" })).toBeVisible();
     await page.waitForTimeout(400);
     await page.screenshot({ path: "e2e/screenshots/walkthrough/lutoko-modal.png" });
   });

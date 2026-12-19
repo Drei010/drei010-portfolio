@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ProjectCard } from "@/components/web/ProjectCard";
 import { ProjectModal } from "@/components/web/ProjectModal";
 import { ProjectShowcase } from "@/components/web/ProjectShowcase";
+import { IPhoneShowcase } from "@/components/web/IPhoneShowcase";
 import { AnimatedHeading } from "@/components/web/AnimatedHeading";
 import { Project } from "@/lib/types";
 
@@ -18,6 +19,7 @@ export function ProjectsSection({
   activeSkill,
   projectRefs,
 }: ProjectsSectionProps) {
+  const total = projects.length + 1;
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
 
   return (
@@ -27,12 +29,14 @@ export function ProjectsSection({
           <AnimatedHeading className="text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">
             Selected projects
           </AnimatedHeading>
-          <span className="hidden text-sm text-muted sm:block">
-            {projects.length} {projects.length === 1 ? "build" : "builds"}
-          </span>
+          <div className="flex items-center gap-5 text-sm">
+            <a className="whitespace-nowrap text-primary hover:underline" href="#cvee">CVee for iOS ↓</a>
+            <span className="hidden text-muted sm:block">{total} builds</span>
+          </div>
         </div>
         <ProjectShowcase
           projects={projects}
+          total={total}
           onSelect={setSelectedProject}
           projectRefs={projectRefs}
         />
@@ -56,6 +60,7 @@ export function ProjectsSection({
             />
           ))}
         </div>
+        <IPhoneShowcase onSelect={setSelectedProject} index={total} />
       </div>
       <ProjectModal
         project={selectedProject}
