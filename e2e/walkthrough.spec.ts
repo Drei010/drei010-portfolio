@@ -6,8 +6,12 @@ async function smoothScrollTo(page: import("@playwright/test").Page, sectionId: 
   await page.evaluate((id) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, sectionId);
-  // Let the smooth-scroll animation play out visibly before settling.
-  await page.waitForTimeout(1200);
+  await expect.poll(() => page.locator(`#${sectionId}`).evaluate(el => {
+    const scroller = el.closest("[data-web-scroll-container]")!;
+    const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    const remaining = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+    return Math.abs(Math.min(top, remaining));
+  }), { timeout: 20_000, message: `Scroll to ${sectionId}` }).toBeLessThan(2);
 }
 
 test.describe("Manual walkthrough: scroll sections and open Lutoko project", () => {
@@ -15,7 +19,7 @@ test.describe("Manual walkthrough: scroll sections and open Lutoko project", () 
     test.slow();
     await page.goto("/");
     await page.getByRole("heading", { name: "Andrei Kyle Hidalgo" }).waitFor({ state: "visible" });
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId("project-showcase")).toHaveAttribute("data-model-state", /ready|failed/, { timeout: 20_000 });
 
     for (const sectionId of SECTIONS) {
       await smoothScrollTo(page, sectionId);
@@ -38,7 +42,7 @@ test.describe("Manual walkthrough: scroll sections and open Lutoko project", () 
       await page.getByRole("button", { name: "View details for Lutoko" }).click();
     }
     await expect(page.getByRole("dialog", { name: "Lutoko" })).toBeVisible();
-    await page.waitForTimeout(400);
+    await expect(page.getByRole("dialog", { name: "Lutoko" })).toHaveCSS("opacity", "1");
     await page.screenshot({ path: "e2e/screenshots/walkthrough/lutoko-modal.png" });
   });
 });

@@ -24,26 +24,25 @@ test.describe("CLI mode command walkthrough", () => {
     test.setTimeout(60_000);
 
     await page.goto("/");
-    await page.getByRole("heading", { name: "Andrei Kyle Hidalgo" }).waitFor({ state: "visible" });
-    await page.waitForTimeout(500);
+    await expect(page.getByRole("heading", { name: "Andrei Kyle Hidalgo" })).toHaveCSS("opacity", "1");
 
     await page.getByRole("main").getByRole("button", { name: "Switch to CLI view" }).click();
     const input = page.getByLabel("Terminal command input");
-    await input.waitFor({ state: "visible" });
-    await page.waitForTimeout(300);
+    await expect(input).toBeVisible();
+    await expect(page.getByText("Welcome to my interactive portfolio.")).toBeVisible();
     await page.screenshot({ path: "e2e/screenshots/cli-commands/00-welcome.png" });
 
     for (const [index, command] of COMMANDS.entries()) {
       await typeCommand(page, command.input);
 
       if (command.name === "clear") {
-        await page.waitForTimeout(300);
         await expect(page.locator("text=Available Commands")).toHaveCount(0);
       } else {
         await expect(page.locator("main")).toContainText(command.expectText, { timeout: 15_000 });
       }
 
-      await page.waitForTimeout(300);
+      await expect(input).toBeEnabled();
+      await expect(input).toHaveValue("");
       const shotName = `${String(index + 1).padStart(2, "0")}-${command.name}.png`;
       await page.screenshot({ path: `e2e/screenshots/cli-commands/${shotName}` });
     }
@@ -51,7 +50,7 @@ test.describe("CLI mode command walkthrough", () => {
     // "theme" switches back to the web view — verify and capture last.
     await typeCommand(page, "theme");
     await expect(page.getByRole("main").getByRole("button", { name: "Switch to CLI view" })).toBeVisible();
-    await page.waitForTimeout(300);
+    await expect(page.locator("[data-web-scroll-container]")).toHaveCSS("opacity", "1");
     await page.screenshot({ path: "e2e/screenshots/cli-commands/99-theme-back-to-web.png" });
   });
 });

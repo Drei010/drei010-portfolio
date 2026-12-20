@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useEffectEvent, useState } from "react";
 import type { ControlsState, GamePhase, PortfolioItem } from "@/lib/game/types";
 import { initGameState, updateGame, renderGame, cleanupGame, recoverVehicle } from "@/lib/game/engine";
 import { setupKeyboardControls } from "@/lib/game/controls";
@@ -21,9 +21,9 @@ export function GameCanvas() {
   return <GameSession key={run} onReplay={() => setRun(value => value + 1)} />;
 }
 
-function GameSession({ onReplay }: { onReplay: () => void }) {
+function GameSession({ onReplay }: { readonly onReplay: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const shellRef = useRef<HTMLDivElement>(null);
+  const shellRef = useRef<HTMLElement>(null);
   const cardRef = useRef<HTMLElement>(null);
   const completeRef = useRef<HTMLHeadingElement>(null);
   const runtime = useRef<Runtime | null>(null);
@@ -34,6 +34,17 @@ function GameSession({ onReplay }: { onReplay: () => void }) {
   const [collectionFilter, setCollectionFilter] = useState<"all" | "projects">("all");
   const [error, setError] = useState(false);
   const { setView } = useView();
+  const closeCollection = () => {
+    collectionOpenRef.current = false;
+    setCollectionOpen(false);
+    setSelection(null);
+    shellRef.current?.querySelector<HTMLButtonElement>("[aria-controls=game-collection]")?.focus();
+  };
+  const dismiss = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    if (collectionOpen) closeCollection();
+    else setSelection(null);
+  });
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -107,6 +118,8 @@ function GameSession({ onReplay }: { onReplay: () => void }) {
     observer.observe(shell);
     resize();
     const cleanupImage = prepareVehicleImage(() => draw());
+    // A discovery button can unmount while focused, returning focus to the document.
+    document.addEventListener("keydown", dismiss);
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("blur", suspend);
     window.addEventListener("focus", resume);
@@ -118,6 +131,7 @@ function GameSession({ onReplay }: { onReplay: () => void }) {
     return () => {
       disposed = true; stop(); observer.disconnect(); keyboard(); cleanupImage(); cleanupGame(state); runtime.current = null;
       document.removeEventListener("visibilitychange", visibility);
+      document.removeEventListener("keydown", dismiss);
       window.removeEventListener("blur", suspend); window.removeEventListener("focus", resume);
       window.removeEventListener("pagehide", suspend); window.removeEventListener("pageshow", resume);
       window.visualViewport?.removeEventListener("resize", resize);
@@ -138,20 +152,16 @@ function GameSession({ onReplay }: { onReplay: () => void }) {
   }, [ui.phase]);
 
   const back = () => { runtime.current?.reset(); setView("web"); };
-  const closeCollection = () => {
-    collectionOpenRef.current = false;
-    setCollectionOpen(false); setSelection(null);
-    shellRef.current?.querySelector<HTMLButtonElement>("[aria-controls=game-collection]")?.focus();
-  };
   const openCollection = (filter: "all" | "projects" = "all") => {
     collectionOpenRef.current = true;
     runtime.current?.reset(); setCollectionFilter(filter); setCollectionOpen(true); setSelection(null);
   };
-  const contact = portfolioItems[portfolioItems.length - 1];
+  const contact = portfolioItems.at(-1)!;
+  const discovery = ui.latest
+    ? `Discovered ${ui.latest.title}. ${ui.discovered.length} of ${portfolioItems.length}. Available in Collection.`
+    : "";
 
-  return <div ref={shellRef} className="game-shell" tabIndex={-1} data-phase={ui.phase} aria-label="Hill Roll portfolio journey" onKeyDown={event => {
-    if (event.key === "Escape") { if (collectionOpen) closeCollection(); else setSelection(null); }
-  }}>
+  return <section ref={shellRef} className="game-shell" tabIndex={-1} data-phase={ui.phase} aria-label="Hill Roll portfolio journey">
     <canvas ref={canvasRef} className="game-canvas" aria-label="Hill Climb Racing portfolio game" />
     <GameHUD distance={ui.distance} collected={ui.discovered.length} onBack={back} collectionOpen={collectionOpen} onCollection={() => collectionOpen ? closeCollection() : openCollection()} />
 
@@ -163,7 +173,7 @@ function GameSession({ onReplay }: { onReplay: () => void }) {
       <p className="game-instructions"><span className="game-key-hint">Hold → / D to drive · ← / A to brake.</span><span className="game-touch-hint">Hold GAS to drive · BRAKE to reverse.</span><br />Collect shapes to discover all {portfolioItems.length} pieces.</p>
     </section>}
 
-    <div className="sr-only" role="status" aria-live="polite">{ui.phase === "complete" ? "Journey complete. You discovered the whole portfolio." : ui.latest ? `Discovered ${ui.latest.title}. ${ui.discovered.length} of ${portfolioItems.length}. Available in Collection.` : ""}</div>
+    <output className="sr-only">{ui.phase === "complete" ? "Journey complete. You discovered the whole portfolio." : discovery}</output>
 
     {ui.phase === "playing" && selection && !collectionOpen && <section ref={cardRef} className="game-discovery" aria-label="Latest discovery">
       <div className="game-card-top"><span style={{ color: CHAPTER_COLORS[selection.type] }}>{selection.type} discovered</span><button className="game-icon-button" aria-label="Collapse discovery" onClick={() => setSelection(null)}>×</button></div>
@@ -188,9 +198,9 @@ function GameSession({ onReplay }: { onReplay: () => void }) {
       <GameControls onGasStart={() => runtime.current?.control("gasPressed", true)} onGasEnd={() => runtime.current?.control("gasPressed", false)} onBrakeStart={() => runtime.current?.control("brakePressed", true)} onBrakeEnd={() => runtime.current?.control("brakePressed", false)} />
       {ui.phase === "playing" && <button className="game-button game-recover" onClick={() => { runtime.current?.recover(); shellRef.current?.focus(); }} title="Put the car upright without losing discoveries">Right car</button>}
     </>}
-  </div>;
+  </section>;
 }
 
-function DiscoveryContent({ item }: { item: PortfolioItem }) {
+function DiscoveryContent({ item }: { readonly item: PortfolioItem }) {
   return <><h3>{item.title}</h3><p>{item.summary}</p>{item.actions?.length ? <div className="game-card-actions">{item.actions.map(action => <a className="game-button" key={action.href} href={action.href} target={action.href.startsWith("https:") ? "_blank" : undefined} rel={action.href.startsWith("https:") ? "noopener noreferrer" : undefined}>{action.label}<span aria-hidden="true">↗</span></a>)}</div> : null}</>;
 }

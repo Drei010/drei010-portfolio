@@ -6,7 +6,7 @@ type LegalPageProps = {
   children: React.ReactNode;
 };
 
-export function LegalPage({ title, updated, children }: LegalPageProps) {
+export function LegalPage({ title, updated, children }: Readonly<LegalPageProps>) {
   return (
     <article className="mx-auto w-full max-w-3xl px-5 py-20 sm:px-8 lg:py-28">
       <Link href="/" className="mb-10 inline-flex text-sm text-primary hover:underline">

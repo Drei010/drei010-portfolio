@@ -56,7 +56,8 @@ test("swivels, opens, then closes and reopens for each project in either directi
       await page.waitForFunction(({ direction, pose }) => {
         const canvas = document.querySelector<HTMLCanvasElement>(".project-showcase-canvas")!;
         const lid = Number(canvas.dataset.lid);
-        if (pose === "partial" ? lid > 0.05 && lid < 0.95 : lid === (pose === "closed" ? 0 : 1)) {
+        const target = pose === "closed" ? 0 : 1;
+        if (pose === "partial" ? lid > 0.05 && lid < 0.95 : lid === target) {
           return true;
         }
         canvas.closest("[data-web-scroll-container]")!.scrollBy(0, window.innerHeight * 0.3 * direction);
@@ -103,16 +104,15 @@ test("reveals each description only after its title has appeared", async ({ page
   expect(before.lineOpacities.every((value) => value === 0)).toBe(true);
 
   const seen = new Set<string>();
-  for (let step = 0; step < 120 && seen.size < 3; step += 1) {
-    await scroller.evaluate((element) => element.scrollBy(0, 120));
-    await page.waitForTimeout(250);
+  await expect.poll(async () => {
     const copy = await readCopy();
     if (copy.lineOpacities.some((value) => value > 0)) {
       expect(copy.titleOpacity).toBe(1);
       seen.add(copy.title!);
     }
-  }
-  expect(seen.size).toBe(3);
+    if (seen.size < 3) await scroller.evaluate((element) => element.scrollBy(0, window.innerHeight / 4));
+    return seen.size;
+  }, { intervals: [150], timeout: 60_000 }).toBe(3);
 });
 
 test("maps the project onto the display without covering the notch or bezel", async ({ page }, info) => {
@@ -189,6 +189,31 @@ test.describe("high-DPI rendering", () => {
     await page.screenshot({ path: info.outputPath("high-dpi-open.png") });
     await details.click();
     await expect(page.getByRole("dialog", { name: "RAG Backend" })).toBeVisible();
+  });
+});
+
+test.describe("high-density phones", () => {
+  test.use({ deviceScaleFactor: 3, viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("limits all three WebGL buffers to 2× and resizes on rotation", async ({ page }, info) => {
+    await openShowcase(page);
+    const devices = [page.getByTestId("project-showcase"), page.locator("#cvee"), page.locator("#sap")];
+    for (const device of devices) {
+      await device.evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+      await expect(device).toHaveAttribute("data-model-state", "ready", { timeout: 20_000 });
+    }
+    for (const [width, height] of [[390, 844], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      for (const device of devices) {
+        const canvas = device.locator("canvas");
+        await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) =>
+          Math.max(Math.abs(el.width - el.clientWidth * 2), Math.abs(el.height - el.clientHeight * 2))
+        )).toBeLessThanOrEqual(2);
+      }
+      await page.locator("#sap").evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+      await expect(page.locator("#sap canvas")).toBeInViewport();
+      await page.screenshot({ path: info.outputPath(`mobile-3x-${width}.png`), scale: "css" });
+    }
   });
 });
 
@@ -334,7 +359,8 @@ test.describe("CVee iPhone", () => {
 
   test("rotates from the orange back and scrolls through the four app screens", async ({ page }, info) => {
     const phone = await openPhone(page);
-    const canvas = phone.getByRole("img", { name: /iPhone 17 Pro Max/ });
+    const canvas = phone.locator("canvas");
+    await expect(canvas).toHaveAccessibleName(/iPhone 17 Pro Max/);
     await expect(canvas).toHaveAccessibleName(/Cosmic Orange/);
     await page.screenshot({ path: info.outputPath("cvee-back.png") });
     const scroll = async (progress: number) => {
