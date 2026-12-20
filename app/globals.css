@@ -252,6 +252,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visib
   .device-controls { padding-top: 0.875rem; }
 }
 @media (max-width: 767px) and (orientation: portrait) {
+  #cvee { padding-block-start: 0; }
   .device-pin { grid-template-columns: 1fr; align-content: center; gap: 0.5rem; }
   .iphone-device { grid-row: 1; height: min(49svh, 115vw, max(40svh, 100svh - 24rem)); }
   .device-copy { width: min(100%, 26rem); margin-inline: auto; }

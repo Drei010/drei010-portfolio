@@ -164,9 +164,10 @@ export function ProjectShowcase({
       if (!phone || root.getBoundingClientRect().bottom > scroller.getBoundingClientRect().top) {
         return changeLayout();
       }
-      const top = phone.getBoundingClientRect().top;
+      // Use the same layout coordinates as scrollTop when the track changes height.
+      const top = phone.offsetTop - scroller.scrollTop;
       changeLayout();
-      scroller.scrollTop += phone.getBoundingClientRect().top - top;
+      scroller.scrollTop = phone.offsetTop - top;
     };
     const fallback = () => {
       if (signal.aborted) return;

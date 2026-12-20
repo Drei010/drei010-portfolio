@@ -349,12 +349,21 @@ test.describe("CVee iPhone", () => {
         / (el.clientHeight - scroller.clientHeight);
     });
     await expect.poll(position).toBeGreaterThan(0.2);
+    const before = await position();
     pending.resolve();
     await expect(page.getByTestId("project-showcase")).toHaveAttribute("data-model-state", "ready");
-    await expect.poll(position).toBeGreaterThan(0.2);
+    await expect.poll(position).toBeCloseTo(before, 3);
     await expect(phone.getByText("Task library")).toBeInViewport();
     await phone.getByRole("button", { name: "Next preview" }).click();
     await expect(phone.getByText("Saved jobs")).toBeInViewport();
+  });
+
+  test("keeps the scroll area at full size before hydration", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/_next/static/**/*.js*", route => route.abort());
+    await page.goto("/#cvee");
+    const scroller = page.locator("[data-web-scroll-container]");
+    await expect(scroller).toHaveCSS("transform", "none");
   });
 
   test("rotates from the orange back and scrolls through the four app screens", async ({ page }, info) => {
