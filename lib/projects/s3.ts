@@ -6,6 +6,7 @@ import type { Project } from "@/lib/types";
 
 const bucket = process.env.PROJECTS_S3_BUCKET;
 const prefix = "selected-projects/";
+const previewFile = "scroll.webp";
 const s3 = new S3Client({ maxAttempts: 2 });
 const slug = /^[a-zA-Z0-9_-]+$/;
 const text = z.string().trim().min(1);
@@ -29,7 +30,7 @@ async function readManifest(id: string) {
 }
 
 async function listProjectFiles() {
-  const thumbnails = new Map<string, string>();
+  const images = new Map<string, string>();
   const ids: string[] = [];
   const pages = paginateListObjectsV2(
     { client: s3 }, { Bucket: bucket, Prefix: prefix }, { abortSignal: AbortSignal.timeout(5000) }
@@ -40,24 +41,30 @@ async function listProjectFiles() {
       const [id, file, extra] = Key.slice(prefix.length).split("/");
       if (!slug.test(id) || extra !== undefined) continue;
       if (file === "project.json") ids.push(id);
-      else if (ETag) thumbnails.set(Key, ETag.replaceAll('"', ""));
+      else if (ETag) images.set(Key, ETag.replaceAll('"', ""));
     }
   }
   ids.sort((a, b) => a.localeCompare(b, "en"));
-  return { ids, thumbnails };
+  return { ids, images };
 }
 
 export async function getSelectedProjects(): Promise<Project[]> {
   if (!bucket) return projectsData;
 
   try {
-    const { ids, thumbnails } = await listProjectFiles();
+    const { ids, images } = await listProjectFiles();
     const results = await Promise.all(ids.map(async (id) => {
       try {
         const project = await readManifest(id);
-        const version = thumbnails.get(`${prefix}${id}/${project.thumbnail}`);
+        const version = images.get(`${prefix}${id}/${project.thumbnail}`);
         if (!version) throw new Error("Missing thumbnail");
-        return { ...project, id, thumbnail: `/api/projects/${id}/${version}` };
+        const preview = project.liveUrl && images.get(`${prefix}${id}/${previewFile}`);
+        return {
+          ...project,
+          id,
+          thumbnail: `/api/projects/${id}/${version}`,
+          scrollPreview: preview ? `/api/projects/${id}/scroll-${preview}` : undefined,
+        };
       } catch (error) {
         console.warn("Skipping selected project", id, error instanceof Error && error.name);
         return null;
@@ -72,18 +79,22 @@ export async function getSelectedProjects(): Promise<Project[]> {
 }
 
 export async function getProjectImage(id: string, version: string) {
-  if (!bucket || !slug.test(id) || !/^[a-f0-9]+(-\d+)?$/i.test(version)) return null;
+  const match = /^(scroll-)?([a-f0-9]+(?:-\d+)?)$/i.exec(version);
+  if (!bucket || !slug.test(id) || !match) return null;
 
-  // Resolve the filename from the project so visitors can't request arbitrary bucket keys.
-  const { thumbnail } = await readManifest(id);
+  // Only the manifest thumbnail and the reserved preview file are public.
+  const [, scroll, etag] = match;
+  const { thumbnail, liveUrl } = await readManifest(id);
+  if (scroll && !liveUrl) return null;
+  const file = scroll ? previewFile : thumbnail;
   const { Body } = await s3.send(new GetObjectCommand({
     Bucket: bucket,
-    Key: `${prefix}${id}/${thumbnail}`,
-    IfMatch: `"${version}"`,
+    Key: `${prefix}${id}/${file}`,
+    IfMatch: `"${etag}"`,
   }), { abortSignal: AbortSignal.timeout(10000) });
   if (!Body) return null;
 
-  const extension = thumbnail.split(".").pop()!.toLowerCase();
+  const extension = file.split(".").pop()!.toLowerCase();
   return new Response(Body.transformToWebStream(), {
     headers: {
       "Content-Type": `image/${extension === "jpg" ? "jpeg" : extension}`,

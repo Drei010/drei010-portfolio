@@ -1,11 +1,19 @@
 import {
   CanvasTexture, Mesh, MeshBasicMaterial, PerspectiveCamera, PMREMGenerator,
-  ReinhardToneMapping, Scene, SRGBColorSpace, WebGLRenderer,
+  ReinhardToneMapping, Scene, SRGBColorSpace, Texture, WebGLRenderer,
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import type { Project } from "@/lib/types";
 import { renderSize, smallScreen } from "./showcase-rendering";
+
+type Preview = {
+  src?: string;
+  progress: number;
+  requested?: boolean;
+  texture?: Texture;
+};
 
 async function loadThumbnail(src: string) {
   const image = new Image();
@@ -30,11 +38,11 @@ async function loadThumbnail(src: string) {
   return texture;
 }
 
-export async function createMacBook(canvas: HTMLCanvasElement, thumbnails: string[], signal: AbortSignal) {
+export async function createMacBook(canvas: HTMLCanvasElement, projects: Project[], signal: AbortSignal) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [model, textures] = await Promise.all([
     loader.loadAsync("/models/macbook-air-m4.glb"),
-    Promise.all(thumbnails.map(loadThumbnail)),
+    Promise.all(projects.map(({ thumbnail }) => loadThumbnail(thumbnail))),
   ]);
   signal.throwIfAborted();
 
@@ -61,14 +69,40 @@ export async function createMacBook(canvas: HTMLCanvasElement, thumbnails: strin
 
   // Match the Blender orbit's 56 mm lens, target and radius, in metres.
   const camera = new PerspectiveCamera(35.64, 1, 0.1, 2);
-  const pose = { orbit: 0, lid: 0, project: 0 };
+  const pose = { orbit: 0, lid: 0, project: 0, reduced: false };
+  const previews: Preview[] = projects.map(({ scrollPreview }) => ({ src: scrollPreview, progress: 0 }));
+
+  // Keep the cover on screen until a taller-than-display capture has loaded.
+  function loadPreview(preview: Preview) {
+    if (!preview.src || preview.requested) return;
+    preview.requested = true;
+    const image = new Image();
+    image.onload = () => {
+      const visible = image.naturalWidth * 5 / 8 / image.naturalHeight;
+      if (signal.aborted || visible >= 1) return;
+      const texture = new Texture(image);
+      texture.colorSpace = SRGBColorSpace;
+      texture.flipY = false;
+      texture.repeat.y = visible;
+      texture.needsUpdate = true;
+      preview.texture = texture;
+      draw();
+    };
+    image.src = preview.src;
+  }
+
   let lastOrbit = -1;
   let lastLid = -1;
   const draw = () => {
-    const { orbit, lid, project } = pose;
+    const { orbit, lid, project, reduced } = pose;
     const open = orbit === 1 && lid === 1;
-    const map = open ? textures[project] : wallpaper;
-    if (orbit === lastOrbit && lid === lastLid && display.map === map) return;
+    const preview = previews[project];
+    if (!reduced && lid > 0) loadPreview(preview);
+    const page = open && !reduced ? preview.texture : undefined;
+    const map = open ? page ?? textures[project] : wallpaper;
+    const offset = page ? preview.progress * (1 - page.repeat.y) : 0;
+    if (orbit === lastOrbit && lid === lastLid && display.map === map && (!page || page.offset.y === offset)) return;
+    if (page) page.offset.y = offset;
     lastOrbit = orbit;
     lastLid = lid;
     display.map = map;
@@ -81,6 +115,7 @@ export async function createMacBook(canvas: HTMLCanvasElement, thumbnails: strin
     canvas.dataset.orbit = String(orbit);
     canvas.dataset.lid = String(lid);
     canvas.dataset.thumbnailVisible = String(open);
+    canvas.dataset.previewProgress = page ? String(preview.progress) : "";
   };
 
   function resize() {
@@ -100,9 +135,10 @@ export async function createMacBook(canvas: HTMLCanvasElement, thumbnails: strin
     });
     wallpaper?.dispose();
     textures.forEach((texture) => texture.dispose());
+    previews.forEach(({ texture }) => texture?.dispose());
     lighting.dispose();
     renderer.dispose();
   }
 
-  return { pose, draw, resize, dispose };
+  return { pose, previews, draw, resize, dispose };
 }
