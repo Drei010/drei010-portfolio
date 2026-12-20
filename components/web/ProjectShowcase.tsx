@@ -137,7 +137,7 @@ export function ProjectShowcase({
   total,
   onSelect,
   projectRefs,
-}: ProjectShowcaseProps) {
+}: Readonly<ProjectShowcaseProps>) {
   const { scrollContainerRef } = useWebScroll();
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -203,13 +203,13 @@ export function ProjectShowcase({
 
   return (
     <div ref={rootRef} className="project-showcase" data-testid="project-showcase" data-model-state="loading">
-      <div className="project-showcase-loading" role="status">Loading MacBook…</div>
+      <output className="project-showcase-loading">Loading MacBook…</output>
       <div className="project-showcase-pin">
         <div className="project-showcase-grid">
           <div className="project-showcase-copy">
             <div className="project-showcase-hint mb-8 flex items-center gap-3 text-xs uppercase tracking-[0.2em] text-muted">
               <span className="h-px w-8 bg-primary" />
-              Scroll to explore
+              <span>Scroll to explore</span>
             </div>
             <div className="project-showcase-panels">
               {projects.map((project, index) => (

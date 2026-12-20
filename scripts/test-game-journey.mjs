@@ -43,7 +43,7 @@ state = game.initGameState();
 state = game.updateGame(state, state.controls, 1440, 900, 0).state;
 state.phase = "playing";
 const discoveries = [];
-for (let index = 0; index < portfolioItems.length; index++) {
+for (const item of portfolioItems) {
   const target = state.collectibles.items.find(item => !item.collected);
   assert.ok(target);
   Matter.Composite.translate(state.vehicle.composite, { x: target.x - state.vehicle.body.position.x, y: target.y - state.vehicle.body.position.y });
@@ -51,6 +51,7 @@ for (let index = 0; index < portfolioItems.length; index++) {
   const result = game.updateGame(state, state.controls, 1440, 900, 1000 / 60);
   state = result.state;
   assert.equal(result.events.length, 1);
+  assert.equal(result.events[0].item.id, item.id);
   discoveries.push(result.events[0].item.id);
   state = game.updateGame(state, state.controls, 1440, 900, 1000 / 60).state;
 }

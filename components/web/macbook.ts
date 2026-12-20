@@ -5,6 +5,7 @@ import {
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { renderSize, smallScreen } from "./showcase-rendering";
 
 async function loadThumbnail(src: string) {
   const image = new Image();
@@ -13,8 +14,8 @@ async function loadThumbnail(src: string) {
 
   // Rasterize SVGs at display resolution and keep wide screenshots uncropped.
   const surface = document.createElement("canvas");
-  surface.width = 1280;
-  surface.height = 800;
+  surface.width = smallScreen() ? 960 : 1280;
+  surface.height = surface.width * 5 / 8;
   const ctx = surface.getContext("2d")!;
   ctx.fillStyle = "#101114";
   ctx.fillRect(0, 0, surface.width, surface.height);
@@ -83,8 +84,7 @@ export async function createMacBook(canvas: HTMLCanvasElement, thumbnails: strin
   };
 
   function resize() {
-    const density = Math.max(1.5, window.devicePixelRatio);
-    const size = Math.min(1440, Math.round(canvas.getBoundingClientRect().width * density));
+    const size = renderSize(canvas.getBoundingClientRect().width, 1440, 1.5);
     if (!size || (canvas.width === size && canvas.height === size)) return;
     renderer.setSize(size, size, false);
     lastOrbit = -1;

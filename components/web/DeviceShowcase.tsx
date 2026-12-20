@@ -16,9 +16,14 @@ type Props = {
   onSelect: (project: Project) => void;
 };
 
-export function DeviceShowcase({ device, index, total, onSelect }: Props) {
+function phoneLabel(screen?: string) {
+  return screen ? `CVee on iPhone 17 Pro Max — ${screen}` : "Cosmic Orange iPhone 17 Pro Max";
+}
+
+export function DeviceShowcase({ device, index, total, onSelect }: Readonly<Props>) {
   const isPhone = device === "iphone";
-  const count = isPhone ? cveeScreens.length : sapProjects.length;
+  const previews = isPhone ? cveeScreens : sapProjects;
+  const count = previews.length;
   const firstStep = isPhone ? 0 : 1;
   const { scrollContainerRef } = useWebScroll();
   const rootRef = useRef<HTMLElement>(null);
@@ -29,9 +34,8 @@ export function DeviceShowcase({ device, index, total, onSelect }: Props) {
   const number = isPhone ? index : index + step - 1;
   const project = isPhone ? cveeProject : sapProjects[step - 1];
   const screen = isPhone ? cveeScreens[step - 1]?.title : project.techStack.slice(0, 2).join(" · ");
-  const imageLabel = isPhone
-    ? (screen ? `CVee on iPhone 17 Pro Max — ${screen}` : "Cosmic Orange iPhone 17 Pro Max")
-    : `Desktop and monitor showing ${project.title}`;
+  const imageLabel = isPhone ? phoneLabel(screen) : `Desktop and monitor showing ${project.title}`;
+  const controlsLabel = isPhone ? "preview" : "SAP project";
 
   useEffect(() => {
     const root = rootRef.current;
@@ -79,9 +83,13 @@ export function DeviceShowcase({ device, index, total, onSelect }: Props) {
             setStep(step);
           }
         };
-        render();
-        const resize = new ResizeObserver(render);
-        resize.observe(canvas);
+        const resize = () => {
+          model.resize();
+          render();
+        };
+        resize();
+        const observer = new ResizeObserver(resize);
+        observer.observe(canvas);
         if (reduced) {
           navigate.current = (step) => {
             pose.position = step;
@@ -101,7 +109,7 @@ export function DeviceShowcase({ device, index, total, onSelect }: Props) {
             scroller.scrollTop = start + (end - start) * step / duration;
           };
         }
-        return () => resize.disconnect();
+        return () => observer.disconnect();
       });
       setState("ready");
     };
@@ -147,14 +155,14 @@ export function DeviceShowcase({ device, index, total, onSelect }: Props) {
             <div className="flex-1" aria-live="polite">
               <p className="text-sm font-medium">{screen ?? "Scroll to explore"}</p>
               <div className="mt-2 flex gap-1" aria-hidden="true">
-                {(isPhone ? cveeScreens : sapProjects).map(({ title }, i) => (
+                {previews.map(({ title }, i) => (
                   <span key={title} className={`h-0.5 w-7 ${i < step ? "bg-primary" : "bg-border"}`} />
                 ))}
               </div>
             </div>
             {[-1, 1].map((direction) => (
               <button key={direction} type="button"
-                aria-label={`${direction > 0 ? "Next" : "Previous"} ${isPhone ? "preview" : "SAP project"}`}
+                aria-label={`${direction > 0 ? "Next" : "Previous"} ${controlsLabel}`}
                 disabled={state !== "ready" || (direction < 0 ? step === firstStep : step === count)}
                 onClick={() => navigate.current?.(step + direction)}
                 className="grid size-11 place-items-center rounded-full border border-border hover:border-primary hover:text-primary disabled:opacity-35">
@@ -167,8 +175,8 @@ export function DeviceShowcase({ device, index, total, onSelect }: Props) {
           </div>
         </div>
         <div className={isPhone ? "iphone-device" : "desktop-device"}>
-          {state === "loading" && <span role="status" className="absolute text-muted">Loading {isPhone ? "CVee" : "desktop"}…</span>}
-          <canvas ref={canvasRef} role="img" aria-label={imageLabel} />
+          {state === "loading" && <output className="absolute text-muted">Loading {isPhone ? "CVee" : "desktop"}…</output>}
+          <canvas ref={canvasRef} aria-label={imageLabel} />
         </div>
       </div>
       <div className={`device-fallback mx-auto grid gap-8 ${isPhone ? "max-w-xl" : "md:grid-cols-2"}`}>

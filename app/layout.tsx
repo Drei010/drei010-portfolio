@@ -58,18 +58,18 @@ export const metadata: Metadata = {
 };
 
 const UNSAFE_SCRIPT_CHAR_MAP: Record<string, string> = {
-  "<": "\\u003C",
-  ">": "\\u003E",
-  "/": "\\u002F",
-  "\\": "\\\\",
-  "\b": "\\b",
-  "\f": "\\f",
-  "\n": "\\n",
-  "\r": "\\r",
-  "\t": "\\t",
-  "\0": "\\0",
-  "\u2028": "\\u2028",
-  "\u2029": "\\u2029",
+  "<": String.raw`\u003C`,
+  ">": String.raw`\u003E`,
+  "/": String.raw`\u002F`,
+  "\\": String.raw`\\`,
+  "\b": String.raw`\b`,
+  "\f": String.raw`\f`,
+  "\n": String.raw`\n`,
+  "\r": String.raw`\r`,
+  "\t": String.raw`\t`,
+  "\0": String.raw`\0`,
+  "\u2028": String.raw`\u2028`,
+  "\u2029": String.raw`\u2029`,
 };
 
 function escapeUnsafeScriptChars(str: string): string {

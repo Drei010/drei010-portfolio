@@ -43,7 +43,7 @@ export function renderBackground(
   camera: CameraState,
   reducedMotion = false
 ): void {
-  if (!sky || sky.height !== canvasHeight || sky.ctx !== ctx) {
+  if (sky?.height !== canvasHeight || sky.ctx !== ctx) {
     const gradient = ctx.createLinearGradient(0, 0, 0, canvasHeight);
     gradient.addColorStop(0, "#66bad0");
     gradient.addColorStop(0.65, "#d1e6db");
@@ -68,7 +68,8 @@ export function renderBackground(
     ctx.restore();
   }
   getHills().forEach((path, layer) => {
-    const offset = reducedMotion ? 0 : ((camera.x * (layer ? 0.13 : 0.06)) % 1600 + 1600) % 1600;
+    const speed = layer ? 0.13 : 0.06;
+    const offset = reducedMotion ? 0 : ((camera.x * speed) % 1600 + 1600) % 1600;
     ctx.fillStyle = layer ? "#84b9ad" : "#a6c8bd";
     for (let x = -1600; x < canvasWidth + 1600; x += 1600) {
       ctx.save();

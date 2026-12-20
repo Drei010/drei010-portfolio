@@ -8,7 +8,7 @@ type GameHUDProps = {
   collectionOpen: boolean;
 };
 
-export function GameHUD({ distance, collected, onBack, onCollection, collectionOpen }: GameHUDProps) {
+export function GameHUD({ distance, collected, onBack, onCollection, collectionOpen }: Readonly<GameHUDProps>) {
   const chapter = portfolioItems[Math.min(collected, portfolioItems.length - 1)].type;
   return <div className="game-hud">
     <button className="game-button game-back" onClick={onBack} aria-label="Back to portfolio">
