@@ -12,6 +12,7 @@ export type Project = {
   title: string;
   description: string;
   thumbnail: string;
+  scrollPreview?: string;
   techStack: string[];
   liveUrl?: string;
   liveLabel?: string;

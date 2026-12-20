@@ -30,6 +30,7 @@ function animateProjects(root: HTMLElement, scroller: HTMLElement, laptop: MacBo
     });
   };
 
+  pose.reduced = reduced;
   pose.orbit = pose.lid = reduced ? 1 : 0;
   setActive(0);
   resize();
@@ -68,7 +69,7 @@ function animateProjects(root: HTMLElement, scroller: HTMLElement, laptop: MacBo
   };
 }
 
-function projectTimeline(panels: HTMLElement[], { pose, draw }: MacBook, setActive: (index: number) => void) {
+function projectTimeline(panels: HTMLElement[], { pose, previews, draw }: MacBook, setActive: (index: number) => void) {
   const sequence = gsap.timeline({ defaults: { ease: "none" }, onUpdate: draw });
   if (panels.length > 1) gsap.set(panels.slice(1), { autoAlpha: 0 });
 
@@ -118,6 +119,7 @@ function projectTimeline(panels: HTMLElement[], { pose, draw }: MacBook, setActi
         .to(panel, { autoAlpha: 1, duration: 0.2 }, "<")
         .to(pose, { lid: 1, duration: 1, ease }, "+=0.35");
     }
+    const openedAt = sequence.duration();
     sequence
       .to(title, { autoAlpha: 1, y: 0, duration: 0.35 })
       .to(reveal, {
@@ -125,8 +127,11 @@ function projectTimeline(panels: HTMLElement[], { pose, draw }: MacBook, setActi
         duration: 0.35 + 0.18 * Math.max(0, split.lines.length - 1),
         onUpdate: () => { lines.progress(reveal.progress); },
       })
-      .to(actions, { autoAlpha: 1, y: 0, duration: 0.3 })
-      .to({}, { duration: 0.55 });
+      .to(actions, { autoAlpha: 1, y: 0, duration: 0.3 });
+    if (previews[index].src) {
+      sequence.to(previews[index], { progress: 1, duration: 2.25 }, openedAt + 0.35);
+    }
+    sequence.to({}, { duration: 0.55 });
   });
 
   return sequence;
@@ -181,7 +186,7 @@ export function ProjectShowcase({
     const setup = async () => {
       const { createMacBook } = await import("./macbook");
       if (signal.aborted) return;
-      const model = await createMacBook(canvas, projects.map((project) => project.thumbnail), signal);
+      const model = await createMacBook(canvas, projects, signal);
       laptop = model;
       canvas.addEventListener("webglcontextlost", fallback, { signal });
       gsap.registerPlugin(ScrollTrigger, SplitText);

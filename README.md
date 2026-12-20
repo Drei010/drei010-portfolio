@@ -75,6 +75,25 @@ unavailable, the built-in projects appear. The production page refreshes in
 the background on the first visit after 60 seconds. Reload after that refresh
 to see changes. Uploading a project requires no code change or redeploy.
 
+### Scrolling MacBook previews
+
+For a project with a `liveUrl`, put a full-page capture named `scroll.webp`
+beside `project.json` and keep the separate thumbnail. The MacBook scrolls
+through the capture in either direction as visitors scroll the portfolio.
+Missing, unreadable or short captures and reduced motion use the thumbnail.
+
+Generate captures from the URLs in the S3 manifests with Playwright. Pass
+the folder names of the sites you want to refresh.
+
+```bash
+node --env-file=.env.local scripts/capture-project-previews.mjs 02-bitescout 03-lutoko
+```
+
+Review the files under `out/selected-projects/`, then upload each
+`scroll.webp` to its matching S3 folder. Repeat after the websites change.
+Replacing a capture changes its versioned URL on the next portfolio refresh.
+Remove the capture from S3 to switch back to the thumbnail.
+
 ### Server setup
 
 Keep the bucket private. Set `PROJECTS_S3_BUCKET=drei-portfolio` and
