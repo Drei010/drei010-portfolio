@@ -69,9 +69,9 @@ export function Home({ children }: Readonly<{ children: React.ReactNode }>) {
           ref={scrollContainerRef}
           data-web-scroll-container
           className="relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto"
-          initial={shouldReduceMotion ? { opacity: 0 } : viewTransition.initial}
-          animate={shouldReduceMotion ? { opacity: 1 } : viewTransition.animate}
-          exit={shouldReduceMotion ? { opacity: 0 } : viewTransition.exit}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
           transition={{ duration: 0.3, ease: "easeInOut" }}
         >
           <ScrollProgressBar />
