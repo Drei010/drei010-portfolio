@@ -65,3 +65,25 @@ export const cveeScreens = [
   { title: "Resume wizard", image: "/projects/cvee/experience.webp" },
   { title: "Job match report", image: "/projects/cvee/match.webp" },
 ];
+
+export const sapProjects: Project[] = [
+  {
+    id: "ui5-bestpractice-lint",
+    title: "UI5 Best Practice Lint",
+    description:
+      "Run 58 checks on SAPUI5 and OpenUI5 apps from the command line. Catch missing translations, duplicate IDs and synchronous module loads before code review.",
+    thumbnail: "/projects/sap/ui5-bestpractice-lint.webp",
+    techStack: ["Rust", "WebAssembly", "Node.js", "SAPUI5", "OpenUI5"],
+    liveUrl: "https://www.npmjs.com/package/ui5-bestpractice-lint",
+    liveLabel: "View on npm",
+  },
+  {
+    id: "chatbot-ui5",
+    title: "ChatbotUI5",
+    description:
+      "An SAP Fiori messaging prototype for sending questions and reviewing message history. A CAP service stores each question through OData V4.",
+    thumbnail: "/projects/sap/chatbot-ui5.webp",
+    techStack: ["SAPUI5", "SAP CAP", "OData V4", "Node.js"],
+    repoUrl: "https://github.com/Drei010/ChatbotUI5",
+  },
+];

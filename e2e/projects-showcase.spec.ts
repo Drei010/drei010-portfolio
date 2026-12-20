@@ -304,7 +304,7 @@ test.describe("CVee iPhone", () => {
     await expect(phone).toHaveAttribute("data-model-state", "ready", { timeout: 20_000 });
     await expect(phone.getByRole("heading", { name: "CVee" })).toBeInViewport();
     await expect(phone.locator("canvas")).toHaveAttribute("data-engine", /three.js/);
-    await expect(phone.locator(".iphone-fallback")).toBeHidden();
+    await expect(phone.locator(".device-fallback")).toBeHidden();
     return phone;
   }
 
@@ -413,11 +413,90 @@ test.describe("CVee iPhone", () => {
     await page.goto("/#cvee");
     const phone = page.locator("#cvee");
     await expect(phone).toHaveAttribute("data-model-state", "failed", { timeout: 15_000 });
-    await expect(page.getByTestId("project-showcase")).toHaveAttribute("data-model-state", "ready");
+    await expect(page.getByTestId("project-showcase")).toHaveAttribute("data-model-state", "ready", { timeout: 20_000 });
     await expect(page.locator(".project-cards-fallback")).toBeHidden();
-    await expect(phone.locator(".iphone-pin")).toBeHidden();
+    await expect(phone.locator(".device-pin")).toBeHidden();
     await phone.getByRole("button", { name: "View details for CVee" }).click();
     await expect(page.getByRole("dialog", { name: "CVee" })).toBeVisible();
     await page.screenshot({ path: info.outputPath("cvee-fallback.png") });
+  });
+});
+
+test.describe("Enterprise SAP desktop", () => {
+  async function openDesktop(page: Page) {
+    await page.goto("/#sap");
+    const desktop = page.locator("#sap");
+    await expect(desktop).toHaveAttribute("data-model-state", "ready", { timeout: 20_000 });
+    await expect(desktop.locator("canvas")).toHaveAttribute("data-engine", /three.js/);
+    await expect(desktop.locator(".device-fallback")).toBeHidden();
+    await expect(desktop.getByRole("heading", { name: "UI5 Best Practice Lint" })).toBeInViewport();
+    return desktop;
+  }
+
+  test("scrolls the monitor between SAP projects after CVee", async ({ page }, info) => {
+    const desktop = await openDesktop(page);
+    await expect(page.locator("#cvee + #sap")).toHaveCount(1);
+    const canvas = desktop.locator("canvas");
+    await expect(canvas).toHaveAccessibleName(/UI5 Best Practice Lint/);
+    await expect(desktop.getByRole("link", { name: /View on npm/ })).toHaveAttribute(
+      "href", "https://www.npmjs.com/package/ui5-bestpractice-lint"
+    );
+    await page.screenshot({ path: info.outputPath("sap-keyboard.png") });
+    await desktop.getByRole("button", { name: "View details" }).click();
+    const dialog = page.getByRole("dialog", { name: "UI5 Best Practice Lint" });
+    await expect(dialog.getByRole("link", { name: "View on npm" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    const scroll = (progress: number) => desktop.evaluate((el, progress) => {
+      const scroller = el.closest("[data-web-scroll-container]")!;
+      scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+        + progress * (el.clientHeight - scroller.clientHeight);
+    }, progress);
+    await scroll(0.86);
+    await expect(canvas).toHaveAccessibleName(/ChatbotUI5/);
+    await expect(desktop.getByRole("heading")).toHaveText("ChatbotUI5");
+    await expect(desktop.getByRole("link", { name: /View source/ })).toHaveAttribute(
+      "href", "https://github.com/Drei010/ChatbotUI5"
+    );
+    await page.screenshot({ path: info.outputPath("sap-chatbot.png") });
+    await scroll(0.4);
+    await expect(canvas).toHaveAccessibleName(/UI5 Best Practice Lint/);
+    await expect(desktop.getByRole("button", { name: "Previous SAP project" })).toBeDisabled();
+  });
+
+  test("keeps project controls usable on a small phone", async ({ page }, info) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    const desktop = await openDesktop(page);
+    const next = desktop.getByRole("button", { name: "Next SAP project" });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    await expect(desktop.locator("canvas")).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath("sap-mobile.png") });
+    await next.click();
+    await expect(desktop.getByRole("heading", { name: "ChatbotUI5" })).toBeInViewport();
+    await expect(next).toBeDisabled();
+    await desktop.getByRole("button", { name: "Previous SAP project" }).click();
+    await expect(desktop.getByRole("heading", { name: "UI5 Best Practice Lint" })).toBeInViewport();
+  });
+
+  test("changes the screen without a scroll track for reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const desktop = await openDesktop(page);
+    expect(await desktop.evaluate((el) => el.clientHeight)).toBeLessThan(page.viewportSize()!.height * 1.2);
+    await desktop.getByRole("button", { name: "Next SAP project" }).click();
+    await expect(desktop.locator("canvas")).toHaveAccessibleName(/ChatbotUI5/);
+  });
+
+  test("shows only the SAP cards if a monitor texture fails", async ({ page }, info) => {
+    await page.route("**/projects/sap/chatbot-ui5.webp", (route) => route.abort());
+    await page.goto("/#sap");
+    const desktop = page.locator("#sap");
+    await expect(desktop).toHaveAttribute("data-model-state", "failed", { timeout: 20_000 });
+    await expect(desktop.locator(".device-pin")).toBeHidden();
+    await expect(desktop.getByRole("heading")).toHaveText(["UI5 Best Practice Lint", "ChatbotUI5"]);
+    await expect(page.locator(".project-cards-fallback")).toBeHidden();
+    await expect(page.locator("#cvee .device-fallback")).toBeHidden();
+    await page.screenshot({ path: info.outputPath("sap-fallback.png") });
+    await desktop.getByRole("button", { name: "View details for ChatbotUI5" }).click();
+    await expect(page.getByRole("dialog", { name: "ChatbotUI5" })).toBeVisible();
   });
 });

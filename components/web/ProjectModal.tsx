@@ -211,7 +211,7 @@ export function ProjectModal({ project, onClose }: ProjectModalProps) {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:outline-none"
                   >
-                    Live Demo
+                    {project.liveLabel ?? "Live Demo"}
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       width="14"

@@ -14,6 +14,7 @@ export type Project = {
   thumbnail: string;
   techStack: string[];
   liveUrl?: string;
+  liveLabel?: string;
   repoUrl?: string;
 };
 

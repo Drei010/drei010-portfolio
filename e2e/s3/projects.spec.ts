@@ -55,8 +55,9 @@ test("replaces built-in projects only when a complete S3 project is available", 
     files.set("01-preview/cover.jpg", cover);
     await page.reload();
     await expect(cards).toHaveCount(1);
-    await expect(section.getByText("2 builds", { exact: true })).toBeVisible();
+    await expect(section.getByText("4 builds", { exact: true })).toBeVisible();
     await expect(section.locator("#cvee h3").first()).toHaveText("CVee");
+    await expect(section.locator("#sap h3").first()).toHaveText("UI5 Best Practice Lint");
     await expect(section.locator(".project-showcase-panel h3")).toHaveText(project.title);
     await expect(laptop).toHaveAttribute("data-model-state", "ready", { timeout: 20_000 });
     await laptop.evaluate((el) => {
