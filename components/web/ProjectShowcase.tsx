@@ -158,10 +158,23 @@ export function ProjectShowcase({
       media.revert();
       laptop?.dispose();
     };
+    // The phone can already be in use when the laptop's scroll track expands.
+    const preservePosition = (changeLayout: () => void) => {
+      const phone = document.getElementById("cvee");
+      if (!phone || root.getBoundingClientRect().bottom > scroller.getBoundingClientRect().top) {
+        return changeLayout();
+      }
+      const top = phone.getBoundingClientRect().top;
+      changeLayout();
+      scroller.scrollTop += phone.getBoundingClientRect().top - top;
+    };
     const fallback = () => {
       if (signal.aborted) return;
-      root.dataset.modelState = "failed";
-      dispose();
+      preservePosition(() => {
+        root.dataset.modelState = "failed";
+        dispose();
+        ScrollTrigger.refresh();
+      });
     };
 
     const setup = async () => {
@@ -171,21 +184,17 @@ export function ProjectShowcase({
       laptop = model;
       canvas.addEventListener("webglcontextlost", fallback, { signal });
       gsap.registerPlugin(ScrollTrigger, SplitText);
-      root.dataset.modelState = "ready";
-      media.add({ all: "all", reduced: "(prefers-reduced-motion: reduce)" }, ({ conditions }) =>
-        animateProjects(root, scroller, model, !!conditions?.reduced)
-      );
+      preservePosition(() => {
+        root.dataset.modelState = "ready";
+        media.add({ all: "all", reduced: "(prefers-reduced-motion: reduce)" }, ({ conditions }) =>
+          animateProjects(root, scroller, model, !!conditions?.reduced)
+        );
+      });
     };
 
     root.dataset.modelState = "loading";
     const timeout = window.setTimeout(fallback, 20_000);
-    setup().catch(fallback).finally(() => {
-      window.clearTimeout(timeout);
-      // The scroll track above a deep link expands only once the model is ready.
-      if (root.isConnected && root.dataset.modelState !== "loading" && location.hash === "#cvee") {
-        document.getElementById("cvee")?.scrollIntoView();
-      }
-    });
+    setup().catch(fallback).finally(() => window.clearTimeout(timeout));
     return () => {
       window.clearTimeout(timeout);
       if (!signal.aborted) dispose();

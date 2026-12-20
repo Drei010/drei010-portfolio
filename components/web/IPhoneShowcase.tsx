@@ -83,7 +83,8 @@ export function IPhoneShowcase({ index, onSelect }: Props) {
           });
           navigate.current = (step) => {
             const { start, end } = animation.scrollTrigger!;
-            scroller.scrollTo({ top: start + (end - start) * step / duration, behavior: "smooth" });
+            // ScrollTrigger smooths the model. Commit the target before a layout refresh can interrupt it.
+            scroller.scrollTop = start + (end - start) * step / duration;
           };
         }
         return () => resize.disconnect();

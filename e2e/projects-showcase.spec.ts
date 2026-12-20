@@ -308,6 +308,30 @@ test.describe("CVee iPhone", () => {
     return phone;
   }
 
+  test("keeps the selected screen when the laptop finishes loading above CVee", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const pending = Promise.withResolvers<void>();
+    await page.route(modelPath, async (route) => {
+      await pending.promise;
+      await route.continue();
+    });
+    const phone = await openPhone(page);
+    await phone.getByRole("button", { name: "Next preview" }).click();
+    await expect(phone.getByText("Task library")).toBeVisible();
+    const position = () => phone.evaluate((el) => {
+      const scroller = el.closest("[data-web-scroll-container]")!;
+      return (scroller.getBoundingClientRect().top - el.getBoundingClientRect().top)
+        / (el.clientHeight - scroller.clientHeight);
+    });
+    await expect.poll(position).toBeGreaterThan(0.2);
+    pending.resolve();
+    await expect(page.getByTestId("project-showcase")).toHaveAttribute("data-model-state", "ready");
+    await expect.poll(position).toBeGreaterThan(0.2);
+    await expect(phone.getByText("Task library")).toBeInViewport();
+    await phone.getByRole("button", { name: "Next preview" }).click();
+    await expect(phone.getByText("Saved jobs")).toBeInViewport();
+  });
+
   test("rotates from the orange back and scrolls through the four app screens", async ({ page }, info) => {
     const phone = await openPhone(page);
     const canvas = phone.getByRole("img", { name: /iPhone 17 Pro Max/ });
