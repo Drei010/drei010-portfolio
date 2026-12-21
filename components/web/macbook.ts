@@ -95,11 +95,14 @@ export async function createMacBook(canvas: HTMLCanvasElement, projects: Project
   let lastLid = -1;
   const draw = () => {
     const { orbit, lid, project, reduced } = pose;
-    const open = orbit === 1 && lid === 1;
     const preview = previews[project];
-    if (!reduced && lid > 0) loadPreview(preview);
-    const page = open && !reduced ? preview.texture : undefined;
-    const map = open ? page ?? textures[project] : wallpaper;
+    const cover = textures[project];
+    const visible = lid > 0;
+    if (visible && !reduced) loadPreview(preview);
+    // Avoid swapping a visible cover for a late capture while the lid is moving.
+    const keepCover = lid < 1 && display.map === cover;
+    const page = visible && !reduced && !keepCover ? preview.texture : undefined;
+    const map = visible ? page ?? cover : wallpaper;
     const offset = page ? preview.progress * (1 - page.repeat.y) : 0;
     if (orbit === lastOrbit && lid === lastLid && display.map === map && (!page || page.offset.y === offset)) return;
     if (page) page.offset.y = offset;
@@ -114,7 +117,7 @@ export async function createMacBook(canvas: HTMLCanvasElement, projects: Project
     renderer.render(scene, camera);
     canvas.dataset.orbit = String(orbit);
     canvas.dataset.lid = String(lid);
-    canvas.dataset.thumbnailVisible = String(open);
+    canvas.dataset.thumbnailVisible = String(map !== wallpaper);
     canvas.dataset.previewProgress = page ? String(preview.progress) : "";
   };
 

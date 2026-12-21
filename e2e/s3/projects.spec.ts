@@ -73,6 +73,7 @@ test("replaces built-in projects only when a complete S3 project is available", 
       const scroller = el.closest("[data-web-scroll-container]")!;
       scroller.scrollBy(0, (el.clientHeight - scroller.clientHeight) * 0.85);
     });
+    await expect(laptop.locator("canvas")).toHaveAttribute("data-lid", "1");
     await expect(laptop.locator("canvas")).toHaveAttribute("data-thumbnail-visible", "true");
     await expect(laptop.locator("canvas")).toHaveAttribute("data-preview-progress", "");
     await page.screenshot({ path: testInfo.outputPath("s3-laptop.png") });
@@ -106,8 +107,11 @@ test("scrolls the S3 capture in both directions and keeps the cover as backup", 
   const bands = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="600">
     <path fill="red" d="M0 0h320v200H0z"/><path fill="lime" d="M0 200h320v200H0z"/>
     <path fill="blue" d="M0 400h320v200H0z"/></svg>`)).webp({ lossless: true }).toBuffer();
+  const nextCover = await sharp({ create: { width: 320, height: 200, channels: 3, background: "yellow" } }).png().toBuffer();
   const files = new Map<string, string | Buffer>([
     ["demo/project.json", JSON.stringify(project)], ["demo/cover.jpg", cover], ["demo/scroll.webp", bands],
+    ["next/project.json", JSON.stringify({ ...project, title: "Next project", thumbnail: "next.png" })],
+    ["next/next.png", nextCover],
   ]);
   const s3 = await serveProjects(files);
   const root = page.getByTestId("project-showcase");
@@ -120,7 +124,8 @@ test("scrolls the S3 capture in both directions and keeps the cover as backup", 
   const open = async () => {
     await page.goto("/");
     await expect(root).toHaveAttribute("data-model-state", "ready", { timeout: 20_000 });
-    await scroll(0.3);
+    await scroll(0.15);
+    await expect(canvas).toHaveAttribute("data-lid", "1");
     await expect(canvas).toHaveAttribute("data-thumbnail-visible", "true");
   };
   try {
@@ -131,10 +136,14 @@ test("scrolls the S3 capture in both directions and keeps the cover as backup", 
     expect((await request.get("/api/projects/demo/scroll-aabbcc")).status()).toBe(404);
     await open();
     for (const [name, position, color] of [
-      ["top", 0.3, [255, 0, 0]], ["middle", 0.6, [0, 255, 0]],
-      ["bottom", 0.93, [0, 0, 255]], ["reverse", 0.3, [255, 0, 0]],
+      ["top", 0.15, [255, 0, 0]], ["middle", 0.3, [0, 255, 0]],
+      ["bottom", 0.47, [0, 0, 255]], ["closing", 0.55, [0, 0, 255]],
+      ["opening", 0.77, [255, 255, 0]], ["reverse", 0.15, [255, 0, 0]],
     ] as const) {
       await scroll(position);
+      if (name === "closing") {
+        await expect.poll(() => canvas.getAttribute("data-lid").then(Number)).toBeLessThan(0.9);
+      }
       await expect.poll(async () => {
         const box = (await canvas.boundingBox())!;
         const x = Math.round(box.x + box.width * 0.5);
@@ -142,6 +151,7 @@ test("scrolls the S3 capture in both directions and keeps the cover as backup", 
         const pixel = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
         return Array.from(await sharp(pixel).removeAlpha().raw().toBuffer());
       }).toEqual(color);
+      if (name === "opening") expect(Number(await canvas.getAttribute("data-lid"))).toBeLessThan(1);
       await page.screenshot({ path: info.outputPath(`scroll-${name}.png`) });
     }
 
