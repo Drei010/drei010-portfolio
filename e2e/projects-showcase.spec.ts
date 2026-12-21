@@ -42,7 +42,7 @@ test("swivels, opens, then closes and reopens for each project in either directi
   await scrollToPose(page, 0.6);
   await expect.poll(() => canvas.getAttribute("data-lid").then(Number)).toBeGreaterThan(0.25);
   expect(Number(await canvas.getAttribute("data-orbit"))).toBeLessThan(1);
-  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "false");
+  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "true");
   await page.screenshot({ path: info.outputPath("opening.png") });
 
   await scrollToPose(page, 2.7);
@@ -63,15 +63,17 @@ test("swivels, opens, then closes and reopens for each project in either directi
         canvas.closest("[data-web-scroll-container]")!.scrollBy(0, window.innerHeight * 0.3 * direction);
         return false;
       }, { direction, pose }, { polling: 250, timeout: 20_000 });
-      await expect(canvas).toHaveAttribute("data-thumbnail-visible", String(pose === "open"));
+      await expect(canvas).toHaveAttribute("data-thumbnail-visible", String(pose !== "closed"));
     };
     const order = direction === 1 ? titles.slice(1) : titles.slice(0, -1).reverse();
     for (const title of order) {
       await advanceUntil("partial");
+      await page.screenshot({ path: info.outputPath(`${direction}-to-${title}-closing.png`) });
       await advanceUntil("closed");
       await page.screenshot({ path: info.outputPath(`${direction}-${title}-closed.png`) });
       await advanceUntil("partial");
       await expect(active.locator("h3")).toHaveText(title);
+      await page.screenshot({ path: info.outputPath(`${direction}-${title}-opening.png`) });
       await advanceUntil("open");
       await expect(canvas).toHaveAttribute("data-orbit", "1");
       await page.screenshot({ path: info.outputPath(`${direction}-${title}-open.png`) });
@@ -125,7 +127,7 @@ test("maps the project onto the display without covering the notch or bezel", as
   }));
   const canvas = await openShowcase(page);
   await scrollToPose(page, 1.8);
-  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "true");
+  await expect(canvas).toHaveAttribute("data-lid", "1");
 
   // Sample the composited screenshot. WebGL clears the drawing buffer after each paint.
   await expect(page.locator("[data-web-scroll-container]")).toHaveCSS("opacity", "1");
@@ -179,7 +181,7 @@ test.describe("high-DPI rendering", () => {
       };
     });
     await scrollToPose(page, 1.25);
-    await expect(canvas).toHaveAttribute("data-thumbnail-visible", "true");
+    await expect(canvas).toHaveAttribute("data-lid", "1");
     const draws = Number(await canvas.getAttribute("data-draws"));
     expect(draws).toBeGreaterThan(0);
     await scrollToPose(page, 2.8);
@@ -223,7 +225,7 @@ test("shows the scrolling laptop in portrait and landscape on mobile", async ({ 
   await expect(canvas).toHaveAttribute("data-lid", "0");
   await scrollToPose(page, 0.6);
   await expect.poll(() => canvas.getAttribute("data-lid").then(Number)).toBeGreaterThan(0.25);
-  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "false");
+  await expect(canvas).toHaveAttribute("data-thumbnail-visible", "true");
   await page.screenshot({ path: info.outputPath("portrait-opening.png") });
   const track = page.getByTestId("project-showcase");
   const details = track.getByRole("button", { name: "View details" });
@@ -276,6 +278,7 @@ test("finishes loading the laptop when Projects is reached early", async ({ page
   pending.resolve();
   await expect(root).toHaveAttribute("data-model-state", "ready", { timeout: 15_000 });
   await scrollToPose(page, 2);
+  await expect(root.locator("canvas")).toHaveAttribute("data-lid", "1");
   await expect(root.locator("canvas")).toHaveAttribute("data-thumbnail-visible", "true");
   await expect(cards).toBeHidden();
   await page.screenshot({ path: info.outputPath("loaded.png") });
